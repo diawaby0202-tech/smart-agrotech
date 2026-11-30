@@ -76,3 +76,42 @@ class ElevageTests(APITestCase):
         self.client.force_authenticate(self.u1)
         r = self.client.get(f'/api/suivis-sanitaires/?animal={autre.id}')
         self.assertEqual(len(r.json()), 1)
+
+
+class ReproductionPeseeTests(APITestCase):
+    def setUp(self):
+        from django.contrib.auth import get_user_model
+        U = get_user_model()
+        self.u1 = U.objects.create_user(email='e1@x.com', password='Passw0rd!x', nom='N', prenom='P')
+        self.u2 = U.objects.create_user(email='e2@x.com', password='Passw0rd!x', nom='N', prenom='P')
+        self.animal = Animal.objects.create(proprietaire=self.u1, espece='caprin', effectif=1)
+
+    def test_reproduction_creation_et_dates(self):
+        self.client.force_authenticate(self.u1)
+        ok = self.client.post('/api/reproductions/', {
+            'animal': self.animal.id, 'date_saillie': '2026-03-01',
+            'date_mise_bas_prevue': '2026-08-01',
+        })
+        self.assertEqual(ok.status_code, 201)
+        ko = self.client.post('/api/reproductions/', {
+            'animal': self.animal.id, 'date_saillie': '2026-03-01',
+            'date_mise_bas_prevue': '2026-02-01',
+        })
+        self.assertEqual(ko.status_code, 400)
+
+    def test_pesee_et_validation(self):
+        self.client.force_authenticate(self.u1)
+        r = self.client.post('/api/pesees/', {'animal': self.animal.id, 'date': '2026-05-01', 'poids_kg': '32.5'})
+        self.assertEqual(r.status_code, 201)
+        r = self.client.post('/api/pesees/', {'animal': self.animal.id, 'date': '2026-05-01', 'poids_kg': '0'})
+        self.assertEqual(r.status_code, 400)
+        liste = self.client.get(f'/api/pesees/?animal={self.animal.id}').json()
+        self.assertEqual(len(liste), 1)
+
+    def test_isolation(self):
+        self.client.force_authenticate(self.u2)
+        r = self.client.post('/api/pesees/', {'animal': self.animal.id, 'date': '2026-05-01', 'poids_kg': '10'})
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post('/api/reproductions/', {'animal': self.animal.id, 'date_saillie': '2026-03-01'})
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(self.client.get('/api/pesees/').json(), [])

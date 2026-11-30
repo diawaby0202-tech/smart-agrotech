@@ -3,7 +3,18 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Message from '../components/common/Message'
 import Spinner from '../components/common/Spinner'
-import aeImg from '../assets/img/ae.jpeg'
+
+/** Transforme une erreur de l'API en message lisible. */
+function messageErreur(error) {
+  const data = error?.response?.data
+  if (!error?.response) return 'Connexion impossible. Vérifiez votre connexion au serveur.'
+  if (data?.detail) return String(data.detail)
+  if (data && typeof data === 'object') {
+    const premier = Object.values(data).flat().find(Boolean)
+    if (premier) return String(premier)
+  }
+  return 'Identifiants invalides.'
+}
 
 export default function Connexion() {
   const { connexion } = useAuth()
@@ -38,13 +49,10 @@ export default function Connexion() {
   return (
     <div className="page-auth">
       <div className="auth-container">
-        {/* Image de gauche avec hero.jpg */}
-        <div className="auth-image-left">
-          <img
-            src={aeImg}
-            alt="Bannière d'accueil Smart AgroTech"
-            loading="eager"
-          />
+        <div className="auth-image-left auth-panneau">
+          <span className="auth-panneau-marque">SmartAgroTech</span>
+          <p className="auth-panneau-texte">Retrouvez vos parcelles, votre troupeau et vos annonces.</p>
+          <span className="auth-panneau-pied">© 2026 Smart AgroTech Sénégal</span>
         </div>
 
         {/* Formulaire */}

@@ -3,7 +3,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import Message from '../components/common/Message'
 import Spinner from '../components/common/Spinner'
-import aeImg from '../assets/img/ae.jpeg'
 
 function messageErreur(error) {
   const data = error?.response?.data
@@ -65,13 +64,10 @@ export default function Inscription() {
   return (
     <div className="page-auth">
       <div className="auth-container">
-        {/* Image de gauche avec hero.jpg */}
-        <div className="auth-image-left">
-          <img
-            src={aeImg}
-            alt="Bannière d'accueil Smart AgroTech"
-            loading="eager"      
-          />
+        <div className="auth-image-left auth-panneau">
+          <span className="auth-panneau-marque">SmartAgroTech</span>
+          <p className="auth-panneau-texte">Créez votre compte pour suivre vos cultures, votre élevage et vos ventes.</p>
+          <span className="auth-panneau-pied">© 2026 Smart AgroTech Sénégal</span>
         </div>
 
         {/* Formulaire d'inscription */}

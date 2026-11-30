@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import meteoImg from '../assets/img/meteo.jpg'
 import '../styles-modules.css'
 import BandeauApercu from '../components/common/BandeauApercu'
 import Message from '../components/common/Message'
@@ -20,11 +19,11 @@ function villeEnregistree() {
 
 function iconeMeteo(description = '') {
   const d = description.toLowerCase()
-  if (d.includes('orage')) return '⛈️'
-  if (d.includes('pluie') || d.includes('averse') || d.includes('bruine')) return '🌦️'
-  if (d.includes('nuage') || d.includes('couvert') || d.includes('brume')) return '☁️'
-  if (d.includes('dégagé') || d.includes('clair') || d.includes('soleil')) return '☀️'
-  return '🌤️'
+  if (d.includes('orage')) return ''
+  if (d.includes('pluie') || d.includes('averse') || d.includes('bruine')) return ''
+  if (d.includes('nuage') || d.includes('couvert') || d.includes('brume')) return ''
+  if (d.includes('dégagé') || d.includes('clair') || d.includes('soleil')) return ''
+  return ''
 }
 
 function nomJour(iso, index) {
@@ -39,7 +38,7 @@ const NIVEAUX = {
   attention: { libelle: 'Vigilance', carte: 'vigilance', etiquette: 'semis' },
   danger: { libelle: 'Risque', carte: 'risque', etiquette: 'floraison' },
 }
-const ICONES_TYPE = { meteo: '⛈️', vaccination: '💉', culture: '🌾', systeme: '🔔' }
+const ICONES_TYPE = { meteo: '', vaccination: '', culture: '', systeme: '' }
 
 function formaterDateHeure(iso) {
   return new Date(iso).toLocaleString('fr-FR', {
@@ -135,15 +134,14 @@ export default function Alertes() {
   return (
     <div className="page-module">
       <BandeauApercu
-        icone="⛅"
-        titre="Alertes météo & environnementales"
-        texte="La météo de votre zone et des alertes précoces pour protéger vos activités."
+        titre="Alertes"
+        texte="Météo de votre zone et alertes sur vos cultures et votre élevage."
       />
 
       <section className="carte carte-meteo">
         <div className="carte-meteo-entete">
           <div>
-            <h2>📍 {ville}, Sénégal</h2>
+            <h2>{ville}, Sénégal</h2>
             <p>Prévisions sur 5 jours</p>
           </div>
           {aujourdhui && (
@@ -161,7 +159,7 @@ export default function Alertes() {
             type="text"
             value={saisie}
             onChange={(e) => setSaisie(e.target.value)}
-            placeholder="Ville (ex. Thiès, Kaolack…)"
+            placeholder="Ville (ex. Thiès)"
             aria-label="Ville"
           />
           <button type="submit" className="btn btn-primaire btn-petit">Voir la météo</button>
@@ -179,29 +177,28 @@ export default function Alertes() {
                 <span className="meteo-jour-temps">
                   <strong>{Math.round(jour.temp_max)}°</strong> / {Math.round(jour.temp_min)}°
                 </span>
-                {jour.pluie_mm > 0 && <span className="meteo-jour-pluie">💧 {jour.pluie_mm} mm</span>}
+                {jour.pluie_mm > 0 && <span className="meteo-jour-pluie">{jour.pluie_mm} mm</span>}
               </div>
             ))}
           </div>
         )}
-        <img src={meteoImg} alt="" className="carte-meteo-image" loading="lazy" />
       </section>
 
       {prevision?.risques?.length > 0 && (
         <>
-          <h2 className="titre-section-module">⚠️ Risques détectés ({ville})</h2>
+          <h2 className="titre-section-module">Risques détectés ({ville})</h2>
           <div className="liste-alertes">
             {prevision.risques.map((risque, index) => {
               const niveau = NIVEAUX[risque.niveau] || NIVEAUX.info
               return (
                 <article key={index} className={`carte-alerte alerte-${niveau.carte}`}>
-                  <span className="carte-alerte-icone" aria-hidden="true">⛈️</span>
+                  <span className="carte-alerte-icone" aria-hidden="true"></span>
                   <div className="carte-alerte-corps">
                     <div className="carte-alerte-entete">
                       <h3>{risque.titre}</h3>
                       <span className={`etiquette-statut etiquette-${niveau.etiquette}`}>{niveau.libelle}</span>
                     </div>
-                    <p className="carte-alerte-conseil">💡 {risque.message}</p>
+                    <p className="carte-alerte-conseil">{risque.message}</p>
                   </div>
                 </article>
               )
@@ -210,7 +207,7 @@ export default function Alertes() {
         </>
       )}
 
-      <h2 className="titre-section-module">🔔 Mes alertes {nonLues > 0 && `(${nonLues} non lue${nonLues > 1 ? 's' : ''})`}</h2>
+      <h2 className="titre-section-module">Mes alertes {nonLues > 0 && `(${nonLues} non lue${nonLues > 1 ? 's' : ''})`}</h2>
 
       <div className="barre-actions-alertes">
         <button
@@ -218,7 +215,7 @@ export default function Alertes() {
           className="btn btn-secondaire btn-petit"
           disabled={occupe}
           onClick={() =>
-            action(alertes.generer, (r) => `${r.creees} nouvelle(s) alerte(s) générée(s).`)
+            action(alertes.generer, (r) => r.creees === 0 ? 'Aucune nouvelle alerte.' : `${r.creees} nouvelle${r.creees > 1 ? 's' : ''} alerte${r.creees > 1 ? 's' : ''}.`)
           }
         >
           Actualiser mes alertes
@@ -240,8 +237,8 @@ export default function Alertes() {
         <Spinner taille={32} />
       ) : liste.length === 0 ? (
         <div className="etat-vide">
-          <strong>Pas d'alerte pour l'instant</strong>
-          <p>C'est une bonne nouvelle : pas de risques majeurs à l'horizon. Cliquez sur « Actualiser mes alertes » pour vérifier la météo, vos cultures et vos soins, ou profitez-en pour prendre un repos bien mérité.</p>
+          <strong>Aucune alerte</strong>
+          <p>Cliquez sur « Actualiser mes alertes » pour vérifier la météo, vos cultures et vos soins.</p>
         </div>
       ) : (
         <div className="liste-alertes">
@@ -252,16 +249,16 @@ export default function Alertes() {
                 key={alerte.id}
                 className={`carte-alerte alerte-${niveau.carte} ${alerte.lue ? '' : 'alerte-non-lue'}`}
               >
-                <span className="carte-alerte-icone" aria-hidden="true">{ICONES_TYPE[alerte.type] || '🔔'}</span>
+                <span className="carte-alerte-icone" aria-hidden="true">{ICONES_TYPE[alerte.type] || ''}</span>
                 <div className="carte-alerte-corps">
                   <div className="carte-alerte-entete">
                     <h3>{alerte.titre}</h3>
                     <span className={`etiquette-statut etiquette-${niveau.etiquette}`}>{niveau.libelle}</span>
                   </div>
                   <p className="carte-alerte-meta">
-                    {alerte.zone && <>📍 {alerte.zone} · </>}🕒 {formaterDateHeure(alerte.date_creation)}
+                    {alerte.zone && <>{alerte.zone} · </>}{formaterDateHeure(alerte.date_creation)}
                   </p>
-                  <p className="carte-alerte-conseil">💡 {alerte.message}</p>
+                  <p className="carte-alerte-conseil">{alerte.message}</p>
                   {!alerte.lue && (
                     <div className="carte-actions">
                       <button

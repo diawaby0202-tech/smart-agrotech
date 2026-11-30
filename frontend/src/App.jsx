@@ -15,6 +15,7 @@ import NonTrouve from './pages/NonTrouve'
 import Administration from './pages/admin/Administration'
 import GestionUtilisateurs from './pages/admin/GestionUtilisateurs'
 import Statistiques from './pages/admin/Statistiques'
+import ModerationAnnonces from './pages/admin/ModerationAnnonces'
 
 export default function App() {
   return (
@@ -87,6 +88,15 @@ export default function App() {
               element={
                 <RouteProtegee roles={['admin']}>
                   <Statistiques />
+                </RouteProtegee>
+              }
+            />
+
+            <Route
+              path="/administration/annonces"
+              element={
+                <RouteProtegee roles={['admin']}>
+                  <ModerationAnnonces />
                 </RouteProtegee>
               }
             />

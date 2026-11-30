@@ -1,17 +1,31 @@
-"""Météo (OpenWeatherMap) et génération d'alertes (RF-13, RF-14, RF-12)."""
+"""Météo (Open-Meteo, sans clé API) et génération d'alertes (RF-13, RF-14, RF-12)."""
 import json
 from collections import defaultdict
-from datetime import timedelta
-from urllib.error import URLError
+from datetime import date, timedelta
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 from .models import Alerte
 
-URL_PREVISIONS = 'https://api.openweathermap.org/data/2.5/forecast'
+URL_GEOCODAGE = 'https://geocoding-api.open-meteo.com/v1/search'
+URL_PREVISIONS = 'https://api.open-meteo.com/v1/forecast'
+
+# Codes météo WMO -> description en français
+CODES_METEO = {
+    0: 'ciel dégagé', 1: 'ciel dégagé', 2: 'partiellement nuageux', 3: 'nuageux',
+    45: 'brouillard', 48: 'brouillard',
+    51: 'bruine', 53: 'bruine', 55: 'bruine', 56: 'bruine', 57: 'bruine',
+    61: 'pluie', 63: 'pluie', 65: 'forte pluie', 66: 'pluie', 67: 'forte pluie',
+    71: 'neige', 73: 'neige', 75: 'neige', 77: 'neige',
+    80: 'averses', 81: 'averses', 82: 'fortes averses',
+    85: 'averses', 86: 'averses',
+    95: 'orage', 96: 'orage', 99: 'orage',
+}
 
 SEUIL_PLUIE_MM = 20       # pluie cumulée sur la journée
 SEUIL_CHALEUR_ATTENTION = 37
@@ -25,21 +39,57 @@ class MeteoIndisponible(Exception):
     pass
 
 
-def get_forecast(ville):
-    """Appelle l'API météo et renvoie la réponse JSON brute."""
-    cle = getattr(settings, 'WEATHER_API_KEY', '')
-    if not cle:
-        raise MeteoIndisponible("Clé WEATHER_API_KEY non configurée.")
-    params = urlencode({'q': f'{ville},SN', 'units': 'metric', 'lang': 'fr', 'appid': cle})
+def _appel_json(url, params):
+    """Appelle une API et renvoie le JSON, avec des erreurs lisibles."""
     try:
-        with urlopen(f'{URL_PREVISIONS}?{params}', timeout=10) as r:
+        with urlopen(f'{url}?{urlencode(params)}', timeout=10) as r:
             return json.loads(r.read().decode())
-    except (URLError, ValueError, OSError) as e:
-        raise MeteoIndisponible(f'Service météo injoignable : {e}')
+    except HTTPError as e:
+        raise MeteoIndisponible(f'Le service météo a refusé la demande (code {e.code}).')
+    except (URLError, ValueError, OSError):
+        raise MeteoIndisponible('Service météo injoignable. Vérifiez votre connexion internet.')
+
+
+def get_forecast(ville):
+    """Prévisions sur 5 jours via Open-Meteo (gratuit, aucune clé nécessaire)."""
+    lieu = _appel_json(URL_GEOCODAGE, {
+        'name': ville, 'count': 1, 'language': 'fr', 'country_code': 'SN', 'format': 'json',
+    })
+    resultats = lieu.get('results') or []
+    if not resultats:
+        raise MeteoIndisponible(f'Ville introuvable : {ville}.')
+    return _appel_json(URL_PREVISIONS, {
+        'latitude': resultats[0]['latitude'],
+        'longitude': resultats[0]['longitude'],
+        'daily': 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max',
+        'wind_speed_unit': 'ms',
+        'timezone': 'Africa/Dakar',
+        'forecast_days': 5,
+    })
+
+
+def _resumer_open_meteo(daily):
+    """Convertit la réponse Open-Meteo en résumé par jour."""
+    resume = []
+    for i, jour in enumerate(daily.get('time', [])):
+        def val(cle, defaut=0.0):
+            v = (daily.get(cle) or [])[i] if i < len(daily.get(cle) or []) else None
+            return defaut if v is None else v
+        resume.append({
+            'date': jour,
+            'temp_min': round(val('temperature_2m_min'), 1),
+            'temp_max': round(val('temperature_2m_max'), 1),
+            'pluie_mm': round(val('precipitation_sum'), 1),
+            'vent_max_ms': round(val('wind_speed_10m_max'), 1),
+            'description': CODES_METEO.get(int(val('weather_code', 0)), ''),
+        })
+    return resume
 
 
 def resumer_par_jour(data):
-    """Regroupe les prévisions (toutes les 3 h) en un résumé par jour."""
+    """Résumé par jour (Open-Meteo ; l'ancien format 3 h est aussi accepté)."""
+    if 'daily' in data:
+        return _resumer_open_meteo(data['daily'])
     jours = defaultdict(lambda: {'temps': [], 'pluie': 0.0, 'vent': 0.0, 'descriptions': []})
     for p in data.get('list', []):
         jour = p['dt_txt'][:10]
@@ -68,7 +118,7 @@ def detecter_risques(resume):
     """Renvoie une liste de risques (niveau, titre, message) à partir du résumé."""
     risques = []
     for j in resume:
-        d = j['date']
+        d = _date_fr(date.fromisoformat(j['date'][:10]))
         if j['pluie_mm'] >= SEUIL_PLUIE_MM:
             risques.append(('danger', f'Fortes pluies le {d}',
                             f"{j['pluie_mm']} mm de pluie prévus. Risque d'inondation des parcelles."))
@@ -84,11 +134,24 @@ def detecter_risques(resume):
     return risques
 
 
+MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet',
+        'août', 'septembre', 'octobre', 'novembre', 'décembre']
+
+
+def _date_fr(d):
+    """28 novembre 2026 (sans dépendre de la locale du serveur)."""
+    return f'{d.day} {MOIS[d.month - 1]} {d.year}'
+
+
+def _jours(n):
+    return f'{n} jour' + ('s' if n > 1 else '')
+
+
 def _creer_si_absente(user, type_, niveau, titre, message, zone=''):
-    """Évite les doublons : même titre, même jour, même utilisateur."""
+    """Évite les doublons : même titre déjà créé aujourd'hui ou encore non lu."""
     aujourd_hui = timezone.localdate()
-    existe = Alerte.objects.filter(
-        utilisateur=user, titre=titre, date_creation__date=aujourd_hui
+    existe = Alerte.objects.filter(utilisateur=user, titre=titre).filter(
+        Q(date_creation__date=aujourd_hui) | Q(lue=False)
     ).exists()
     if existe:
         return None
@@ -109,11 +172,11 @@ def _rappels_cultures(user):
             reste = (p.date_recolte_prevue - today).days
             if reste < 0:
                 alerte = ('attention', f'Récolte en retard : {p.nom}',
-                          f'La récolte de {p.culture} était prévue le {p.date_recolte_prevue}.')
+                          f'La récolte de {p.culture} était prévue le {_date_fr(p.date_recolte_prevue)}.')
             elif reste <= JOURS_RAPPEL_RECOLTE:
                 alerte = ('info', f'Récolte proche : {p.nom}',
-                          f'Récolte de {p.culture} prévue le {p.date_recolte_prevue} '
-                          f'(dans {reste} jour(s)).')
+                          f'Récolte de {p.culture} prévue le {_date_fr(p.date_recolte_prevue)}'
+                          + (" (aujourd'hui)." if reste == 0 else f' (dans {_jours(reste)}).'))
             else:
                 alerte = None
             if alerte and _creer_si_absente(user, 'culture', *alerte, zone=p.localisation):
@@ -123,7 +186,7 @@ def _rappels_cultures(user):
             if 0 <= reste <= JOURS_RAPPEL_SEMIS:
                 if _creer_si_absente(
                     user, 'culture', 'info', f'Semis à prévoir : {p.nom}',
-                    f'Semis de {p.culture} prévu le {p.date_semis}.', p.localisation,
+                    f'Semis de {p.culture} prévu le {_date_fr(p.date_semis)}.', p.localisation,
                 ):
                     crees += 1
     return crees
@@ -157,8 +220,8 @@ def generer_alertes(user, jours_vaccination=7):
         prochaine_echeance__lte=today + timedelta(days=jours_vaccination),
     ).select_related('animal')
     for s in suivis:
-        titre = f'{s.get_type_display()} à prévoir le {s.prochaine_echeance}'
-        msg = f'{s.animal} : échéance de {s.get_type_display().lower()} le {s.prochaine_echeance}.'
+        titre = f'{s.get_type_display()} à prévoir le {_date_fr(s.prochaine_echeance)}'
+        msg = f'{s.animal} : échéance de {s.get_type_display().lower()} le {_date_fr(s.prochaine_echeance)}.'
         niveau = 'attention' if (s.prochaine_echeance - today).days <= 2 else 'info'
         if _creer_si_absente(user, 'vaccination', niveau, f'{titre} - {s.animal}', msg):
             crees += 1

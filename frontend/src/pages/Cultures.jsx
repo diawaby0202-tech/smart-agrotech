@@ -1,8 +1,4 @@
 import { useEffect, useState } from 'react'
-import imgMil from '../assets/img/culture-mil.jpeg'
-import imgArachide from '../assets/img/culture-arachide.jpeg'
-import imgMais from '../assets/img/culture-mais.jpeg'
-import imgCultures from '../assets/img/cultures.jpeg'
 import BandeauApercu from '../components/common/BandeauApercu'
 import Message from '../components/common/Message'
 import Spinner from '../components/common/Spinner'
@@ -18,14 +14,6 @@ const STATUTS = [
   { valeur: 'recoltee', libelle: 'Récoltée', classe: 'recolte', base: 100 },
 ]
 
-function visuelCulture(nom = '') {
-  const n = nom.toLowerCase()
-  if (n.includes('mil')) return { image: imgMil, emoji: '🌾' }
-  if (n.includes('arachide')) return { image: imgArachide, emoji: '🥜' }
-  if (n.includes('maïs') || n.includes('mais')) return { image: imgMais, emoji: '🌽' }
-  return { image: imgCultures, emoji: '🌱' }
-}
-
 function formaterDate(iso) {
   if (!iso) return 'Non renseignée'
   return new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', {
@@ -33,38 +21,23 @@ function formaterDate(iso) {
   })
 }
 
-function progression(parcelle) {
-  const statut = STATUTS.find((s) => s.valeur === parcelle.statut)
-  if (parcelle.statut === 'recoltee') return 100
-  const { date_semis: semis, date_recolte_prevue: recolte } = parcelle
-  if (semis && recolte) {
-    const debut = new Date(semis).getTime()
-    const fin = new Date(recolte).getTime()
-    if (fin > debut) {
-      const pct = ((Date.now() - debut) / (fin - debut)) * 100
-      return Math.max(0, Math.min(99, Math.round(pct)))
-    }
-  }
-  return statut?.base ?? 0
-}
-
 function rappelRecolte(parcelle) {
   if (parcelle.statut === 'recoltee' || !parcelle.date_recolte_prevue) return null
   const jours = Math.ceil(
     (new Date(`${parcelle.date_recolte_prevue}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 86400000,
   )
-  if (jours < 0) return `Récolte prévue dépassée de ${-jours} jour(s)`
+  if (jours < 0) return `Récolte en retard de ${-jours} jour${-jours > 1 ? 's' : ''}`
   if (jours === 0) return "Récolte prévue aujourd'hui"
-  return `Récolte prévue dans ${jours} jour(s)`
+  return `Récolte prévue dans ${jours} jour${jours > 1 ? 's' : ''}`
 }
 
 const CHAMPS = [
-  { nom: 'nom', label: 'Nom de la parcelle', requis: true, aide: 'ex. : Parcelle A, Champ Nord, Terrain N°3... ce qui vous permet de la retrouver' },
-  { nom: 'culture', label: 'Culture', requis: true, aide: 'ex. : mil, arachide, maïs, légume... ce que vous plantez cette saison' },
-  { nom: 'superficie', label: 'Superficie (hectares)', type: 'number', requis: true, min: 0, aide: 'au mètre près – ou votre estimation pour la saison' },
-  { nom: 'localisation', label: 'Localisation', aide: 'ex. : village, zone, montagne... aide à situer sur la carte' },
-  { nom: 'date_semis', label: 'Date de semis', type: 'date', aide: 'JJ/MM/AAAA – ou la semaine approximative de plantation' },
-  { nom: 'date_recolte_prevue', label: 'Récolte prévue', type: 'date', aide: 'Date estimée – peut être ajustée quand vous savez davantage' },
+  { nom: 'nom', label: 'Nom de la parcelle', requis: true, aide: 'Ex. : Champ Nord' },
+  { nom: 'culture', label: 'Culture', requis: true, aide: 'Ex. : mil, arachide, maïs' },
+  { nom: 'superficie', label: 'Superficie (hectares)', type: 'number', requis: true, min: 0, aide: 'Estimation acceptée' },
+  { nom: 'localisation', label: 'Localisation', aide: 'Ex. : Thiès' },
+  { nom: 'date_semis', label: 'Date de semis', type: 'date', aide: '' },
+  { nom: 'date_recolte_prevue', label: 'Récolte prévue', type: 'date', aide: 'Date estimée, modifiable' },
   {
     nom: 'statut',
     label: 'Statut',
@@ -72,16 +45,55 @@ const CHAMPS = [
     options: STATUTS.map((s) => ({ valeur: s.valeur, libelle: s.libelle })),
     aide: 'Choisissez l\'état actuel : préparation → semée → croissance → récoltée',
   },
+  { nom: 'rendement_kg', label: 'Rendement obtenu (kg)', type: 'number', min: 0, aide: 'À remplir quand la parcelle est récoltée : quantité totale récoltée' },
   { nom: 'notes', label: 'Notes', type: 'textarea', pleineLargeur: true, aide: 'Qu\'est-ce qui semble spécial ? défis observés, astuces, météo notée...' },
 ]
 
 const VIDE = {
   nom: '', culture: '', superficie: '', localisation: '',
-  date_semis: '', date_recolte_prevue: '', statut: 'preparation', notes: '',
+  date_semis: '', date_recolte_prevue: '', statut: 'preparation', rendement_kg: '', notes: '',
+}
+
+const VUES = [
+  { valeur: 'parcelles', libelle: 'Mes parcelles' },
+  { valeur: 'calendrier', libelle: 'Calendrier des récoltes' },
+  { valeur: 'rendements', libelle: 'Historique des rendements' },
+]
+
+const formatKg = new Intl.NumberFormat('fr-FR')
+
+const nomCulture = (c = '') => {
+  const s = c.trim().toLowerCase()
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
+const CLASSE_STATUT = { preparation: 'attente', semee: 'info', croissance: 'ok', recoltee: 'neutre' }
+
+function libelleMois(iso) {
+  const texte = new Date(`${iso}T00:00:00`).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+  return texte.charAt(0).toUpperCase() + texte.slice(1)
+}
+
+/** Regroupe les parcelles du calendrier par mois (elles arrivent déjà triées par date). */
+function grouperParMois(parcellesCalendrier) {
+  const mois = []
+  parcellesCalendrier.forEach((p) => {
+    const titre = libelleMois(p.date_recolte_prevue)
+    let bloc = mois.find((m) => m.titre === titre)
+    if (!bloc) {
+      bloc = { titre, parcelles: [] }
+      mois.push(bloc)
+    }
+    bloc.parcelles.push(p)
+  })
+  return mois
 }
 
 export default function Cultures() {
   const [liste, setListe] = useState([])
+  const [calendrier, setCalendrier] = useState([])
+  const [rendements, setRendements] = useState([])
+  const [vue, setVue] = useState('parcelles')
   const [chargement, setChargement] = useState(true)
   const [erreur, setErreur] = useState('')
   const [filtre, setFiltre] = useState('Toutes')
@@ -94,9 +106,15 @@ export default function Cultures() {
     let ignore = false
     ;(async () => {
       try {
-        const donnees = await parcelles.lister()
+        const [donnees, cal, rend] = await Promise.all([
+          parcelles.lister(),
+          parcelles.calendrier(),
+          parcelles.historiqueRendements(),
+        ])
         if (ignore) return
         setListe(donnees)
+        setCalendrier(cal)
+        setRendements(rend)
         setErreur('')
       } catch (e) {
         if (ignore) return
@@ -115,6 +133,7 @@ export default function Cultures() {
     // les dates vides doivent être envoyées à null, pas à ''
     donnees.date_semis = donnees.date_semis || null
     donnees.date_recolte_prevue = donnees.date_recolte_prevue || null
+    donnees.rendement_kg = donnees.rendement_kg === '' ? null : donnees.rendement_kg
     try {
       if (formulaire === 'nouvelle') await parcelles.creer(donnees)
       else await parcelles.modifier(formulaire.id, donnees)
@@ -135,8 +154,8 @@ export default function Cultures() {
     }
   }
 
-  const culturesUniques = ['Toutes', ...new Set(liste.map((p) => p.culture))]
-  const affichees = filtre === 'Toutes' ? liste : liste.filter((p) => p.culture === filtre)
+  const culturesUniques = ['Toutes', ...new Set(liste.map((p) => nomCulture(p.culture)))]
+  const affichees = filtre === 'Toutes' ? liste : liste.filter((p) => nomCulture(p.culture) === filtre)
   const surfaceTotale = liste.reduce((total, p) => total + Number(p.superficie), 0)
   const enCours = liste.filter((p) => p.statut !== 'recoltee')
   const prochaine = enCours
@@ -147,7 +166,7 @@ export default function Cultures() {
   return (
     <div className="page-module">
       <BandeauApercu
-        icone="🌾"
+        icone=""
         titre="Suivi des cultures"
         texte="Suivez vos parcelles de la semence à la récolte, anticipez chaque étape."
       />
@@ -177,6 +196,107 @@ export default function Cultures() {
         </div>
       </div>
 
+      <div className="onglets-vue" role="tablist">
+        {VUES.map((v) => (
+          <button
+            key={v.valeur}
+            type="button"
+            role="tab"
+            aria-selected={vue === v.valeur}
+            className={`onglet-vue ${vue === v.valeur ? 'actif' : ''}`}
+            onClick={() => setVue(v.valeur)}
+          >
+            {v.libelle}
+          </button>
+        ))}
+      </div>
+
+      {vue === 'calendrier' && (
+        <section className="calendrier-recoltes">
+          {chargement ? (
+            <Spinner taille={32} />
+          ) : calendrier.length === 0 ? (
+            <div className="etat-vide">
+              <strong>Aucune récolte planifiée</strong>
+              <p>Renseignez une date de récolte prévue sur vos parcelles pour les voir dans le calendrier.</p>
+            </div>
+          ) : (
+            grouperParMois(calendrier).map((mois) => (
+              <div key={mois.titre} className="calendrier-mois">
+                <h3>{mois.titre}</h3>
+                <ul className="calendrier-liste">
+                  {mois.parcelles.map((p) => {
+                    const rappel = rappelRecolte(p)
+                    const date = new Date(`${p.date_recolte_prevue}T00:00:00`)
+                    return (
+                      <li key={p.id} className="calendrier-item">
+                        <span className="calendrier-jour">
+                          <strong>{date.getDate()}</strong>
+                          <small>{date.toLocaleDateString('fr-FR', { weekday: 'short' })}</small>
+                        </span>
+                        <span className="calendrier-detail">
+                          <strong>{p.nom} · {p.culture}</strong>
+                          <small>{p.superficie} ha{p.localisation ? ` · ${p.localisation}` : ''}</small>
+                        </span>
+                        {rappel && <span className="calendrier-rappel">{rappel}</span>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              </div>
+            ))
+          )}
+        </section>
+      )}
+
+      {vue === 'rendements' && (
+        <section className="historique-rendements">
+          {chargement ? (
+            <Spinner taille={32} />
+          ) : rendements.length === 0 ? (
+            <div className="etat-vide">
+              <strong>Aucun rendement enregistré</strong>
+              <p>Passez une parcelle au statut « Récoltée » et saisissez la quantité récoltée (kg) pour construire votre historique.</p>
+            </div>
+          ) : (
+            rendements.map((saison) => (
+              <div key={saison.saison} className="saison-bloc">
+                <h3>
+                  Saison {saison.saison}
+                  <span className="saison-total">{formatKg.format(saison.total_kg)} kg au total</span>
+                </h3>
+                <div className="tableau-defilant">
+                  <table className="tableau">
+                    <thead>
+                      <tr>
+                        <th>Parcelle</th>
+                        <th>Culture</th>
+                        <th>Surface</th>
+                        <th>Récolté</th>
+                        <th>Rendement</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {saison.parcelles.map((p) => (
+                        <tr key={p.id}>
+                          <td>{p.nom}</td>
+                          <td>{p.culture}</td>
+                          <td>{p.superficie} ha</td>
+                          <td>{formatKg.format(p.rendement_kg)} kg</td>
+                          <td>{p.rendement_kg_ha != null ? `${formatKg.format(p.rendement_kg_ha)} kg/ha` : '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))
+          )}
+        </section>
+      )}
+
+      {vue === 'parcelles' && (
+      <>
       <div className="filtres-module">
         {culturesUniques.map((culture) => (
           <button
@@ -202,52 +322,64 @@ export default function Cultures() {
       ) : affichees.length === 0 ? (
         <div className="etat-vide">
           <strong>Aucune parcelle pour l'instant</strong>
-          <p>C'est le moment de commencer : ajoutez votre première parcelle, la date de semis et ce que vous plantez. Tout a débuté ainsi – une étape à la fois.</p>
+          <p>Ajoutez votre première parcelle avec la culture, la superficie et la date de semis.</p>
         </div>
       ) : (
-        <div className="grille-parcelles">
-          {affichees.map((parcelle) => {
-            const statut = STATUTS.find((s) => s.valeur === parcelle.statut) || STATUTS[0]
-            const visuel = visuelCulture(parcelle.culture)
-            const pct = progression(parcelle)
-            const rappel = rappelRecolte(parcelle)
-            return (
-              <article key={parcelle.id} className="carte-parcelle">
-                <div className="carte-parcelle-visuel">
-                  <img src={visuel.image} alt={parcelle.culture} loading="lazy" />
-                  <span className="carte-parcelle-emoji" aria-hidden="true">{visuel.emoji}</span>
-                  <span className={`etiquette-statut etiquette-${statut.classe}`}>{statut.libelle}</span>
-                </div>
-                <div className="carte-parcelle-corps">
-                  <h3>{parcelle.nom} · {parcelle.culture}</h3>
-                  <div className="carte-parcelle-meta">
-                    <span>📐 {parcelle.superficie} ha{parcelle.localisation ? ` · ${parcelle.localisation}` : ''}</span>
-                    <span>🌱 Semis : {formaterDate(parcelle.date_semis)}</span>
-                    <span>🧺 Récolte : {formaterDate(parcelle.date_recolte_prevue)}</span>
-                  </div>
-                  <div className="progression">
-                    <div className="progression-entete">
-                      <span>Avancement</span>
-                      <span>{pct}%</span>
-                    </div>
-                    <div className="progression-piste">
-                      <span className="progression-remplissage" style={{ width: `${pct}%` }} />
-                    </div>
-                  </div>
-                  {rappel && <p className="carte-parcelle-rappel">🔔 {rappel}</p>}
-                  <div className="carte-actions">
-                    <button type="button" className="btn btn-secondaire btn-petit" onClick={() => setFormulaire(parcelle)}>
-                      Modifier
-                    </button>
-                    <button type="button" className="btn btn-danger btn-petit" onClick={() => supprimer(parcelle)}>
-                      Supprimer
-                    </button>
-                  </div>
-                </div>
-              </article>
-            )
-          })}
+        <div className="carte-app tableau-defilant">
+          <table className="tableau tableau-large">
+            <thead>
+              <tr>
+                <th>Parcelle</th>
+                <th>Culture</th>
+                <th>Surface</th>
+                <th>Statut</th>
+                <th>Semis</th>
+                <th>Récolte prévue</th>
+                <th><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {affichees.map((parcelle) => {
+                const statut = STATUTS.find((s) => s.valeur === parcelle.statut) || STATUTS[0]
+                const rappel = rappelRecolte(parcelle)
+                return (
+                  <tr key={parcelle.id}>
+                    <td>
+                      <strong>{parcelle.nom}</strong>
+                      {parcelle.localisation && <div className="discret">{parcelle.localisation}</div>}
+                    </td>
+                    <td>{nomCulture(parcelle.culture)}</td>
+                    <td>{Number(parcelle.superficie).toLocaleString('fr-FR')} ha</td>
+                    <td>
+                      <span className={`pastille pastille-${CLASSE_STATUT[parcelle.statut] || 'attente'}`}>
+                        {statut.libelle}
+                      </span>
+                    </td>
+                    <td>{formaterDate(parcelle.date_semis)}</td>
+                    <td>
+                      {formaterDate(parcelle.date_recolte_prevue)}
+                      {rappel && <div className="discret">{rappel}</div>}
+                      {parcelle.rendement_kg != null && (
+                        <div className="discret">Rendement : {formatKg.format(parcelle.rendement_kg)} kg</div>
+                      )}
+                    </td>
+                    <td className="cellule-actions">
+                      <button type="button" className="lien-action" onClick={() => setFormulaire(parcelle)}>
+                        Modifier
+                      </button>
+                      <button type="button" className="lien-action lien-danger" onClick={() => supprimer(parcelle)}>
+                        Supprimer
+                      </button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
+      )}
+
+      </>
       )}
 
       {formulaire && (

@@ -10,16 +10,22 @@ export default function Administration() {
 
   const outils = [
     {
-      icone: '👥',
+      icone: '',
       titre: 'Gestion des utilisateurs',
       texte: 'Liste des comptes, validation, suspension et suppression (RF-20, RF-21).',
       lien: '/administration/utilisateurs',
     },
     {
-      icone: '📊',
+      icone: '',
       titre: 'Statistiques globales',
       texte: 'Indicateurs d’utilisation : inscrits, rôles, statuts (RF-23).',
       lien: '/administration/statistiques',
+    },
+    {
+      icone: '',
+      titre: 'Modération des annonces',
+      texte: 'Masquer, restaurer ou supprimer les annonces du marché (RF-22).',
+      lien: '/administration/annonces',
     },
   ]
 

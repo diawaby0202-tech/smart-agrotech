@@ -1,104 +1,290 @@
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
+import { alertes, animaux, annonces, parcelles, suivis } from '../api/modulesService'
+import Spinner from '../components/common/Spinner'
+import TableauDeBordAdmin from './TableauDeBordAdmin'
 
-function salutation() {
-  const heure = new Date().getHours()
-  if (heure < 12) return 'Bonjour'
-  if (heure < 18) return 'Bon après-midi'
-  return 'Bonsoir'
+const STATUTS = {
+  preparation: { libelle: 'En préparation', classe: 'attente' },
+  semee: { libelle: 'Semée', classe: 'info' },
+  croissance: { libelle: 'En croissance', classe: 'ok' },
+  recoltee: { libelle: 'Récoltée', classe: 'neutre' },
 }
 
-function texteBienvenue() {
-  const heure = new Date().getHours()
-  if (heure < 12) return 'Le soleil se lève, c\'est l\'heure de travailler !'
-  if (heure < 18) return 'L\'après-midi, parfait pour vérifier vos cultures !'
-  return 'Bonsoir, temps de faire le point sur la journée !'
+const nombre = (n) => Number(n || 0).toLocaleString('fr-FR')
+const hectares = (n) => `${Number(n || 0).toLocaleString('fr-FR', { maximumFractionDigits: 2 })} ha`
+const cap = (t = '') => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase()
+
+function dateLongue(iso) {
+  if (!iso) return '—'
+  return new Date(`${iso.slice(0, 10)}T00:00:00`).toLocaleDateString('fr-FR', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
 }
 
-// Liste de messages d'encouragement pour rendre l'application plus humaine
-const MESSAGES_ENCOURAGEMENT = [
-  'Chaque petit pas compte : vous êtes sur la bonne voie ! 🌱',
-  'Noubliez pas : la météo peut changer, restez vigilant ! ⛅',
-  'Vos cultures vous remercient pour votre attention quotidienne 🌾',
-  'Prenez soin de vos animaux, ils comptent sur vous 🐄',
-  'Le marché est plein d\'opportunités, allez-y ! 🛒',
-  'Chaque jour est une nouvelle chance de réussir vos récoltes.',
-  'Votre engagement fait la différence : continuez ainsi !',
-  'Petit à petit, l\'oiseau fait son nid : restez patient et persévérant.',
-]
-function messageEncouragement() {
-  // Message aléatoire pour varier l'expérience utilisateur
-  const indice = Math.floor(Math.random() * MESSAGES_ENCOURAGEMENT.length)
-  return MESSAGES_ENCOURAGEMENT[indice]
+function joursAvant(iso) {
+  const jours = Math.round(
+    (new Date(`${iso.slice(0, 10)}T00:00:00`) - new Date().setHours(0, 0, 0, 0)) / 86400000,
+  )
+  if (jours < 0) return `en retard de ${-jours} j`
+  if (jours === 0) return "aujourd'hui"
+  if (jours === 1) return 'demain'
+  return `dans ${jours} j`
+}
+
+function Indicateur({ libelle, valeur, detail }) {
+  return (
+    <div className="kpi">
+      <div className="kpi-libelle">{libelle}</div>
+      <div className="kpi-valeur">{valeur}</div>
+      {detail && <div className="kpi-detail">{detail}</div>}
+    </div>
+  )
 }
 
 export default function TableauDeBord() {
-  const { utilisateur, estAdmin } = useAuth()
+  const { utilisateur } = useAuth()
+  return utilisateur?.role === 'admin' ? <TableauDeBordAdmin /> : <TableauDeBordProducteur />
+}
 
-  const prenom = utilisateur?.prenom || ''
-  const libelleRole =
-    utilisateur?.role === 'admin'
-      ? 'Administrateur'
-      : utilisateur?.role === 'acheteur'
-        ? 'Acheteur'
-        : 'Agriculteur / Éleveur'
-  const modulesProducteur = [
-    { icone: '🌾', titre: 'Mes parcelles', texte: 'Suivre mes cultures et mes récoltes', lien: '/cultures' },
-    { icone: '🐄', titre: 'Mon élevage', texte: 'Gérer mes animaux et leur santé', lien: '/elevage' },
-    { icone: '⛅', titre: 'Alertes météo', texte: 'Prévisions et risques de ma zone', lien: '/alertes' },
-    { icone: '🛒', titre: 'Marché', texte: 'Publier et consulter des annonces', lien: '/marche' },
-  ]
+function TableauDeBordProducteur() {
+  const { utilisateur } = useAuth()
+  const estAcheteur = utilisateur?.role === 'acheteur'
+  const [donnees, setDonnees] = useState(null)
 
-  const modulesAcheteur = [
-    { icone: '🛒', titre: 'Marché', texte: 'Rechercher des produits locaux', lien: '/marche' },
-    { icone: '⛅', titre: 'Alertes météo', texte: 'Suivre la météo de ma région', lien: '/alertes' },
-  ]
+  useEffect(() => {
+    let actif = true
+    const vide = (p) => p.catch(() => [])
+    Promise.all([
+      estAcheteur ? [] : vide(parcelles.lister()),
+      estAcheteur ? [] : vide(animaux.lister()),
+      estAcheteur ? [] : vide(suivis.lister()),
+      vide(alertes.lister()),
+      vide(annonces.lister({ mesAnnonces: true })),
+    ]).then(([p, a, s, al, an]) => {
+      if (actif) setDonnees({ p, a, s, al, an })
+    })
+    return () => {
+      actif = false
+    }
+  }, [estAcheteur])
 
-  const modules = utilisateur?.role === 'acheteur' ? modulesAcheteur : modulesProducteur
+  const calculs = useMemo(() => {
+    if (!donnees) return null
+    const enCours = donnees.p.filter((x) => x.statut !== 'recoltee')
+    const aujourdhui = new Date().setHours(0, 0, 0, 0)
+    const dans7j = aujourdhui + 7 * 86400000
+    const recoltes7j = enCours.filter((x) => {
+      if (!x.date_recolte_prevue) return false
+      const t = new Date(`${x.date_recolte_prevue}T00:00:00`).getTime()
+      return t <= dans7j
+    }).length
+    const rendements = {}
+    donnees.p
+      .filter((x) => x.statut === 'recoltee' && x.rendement_kg)
+      .forEach((x) => {
+        const cle = cap(x.culture.trim())
+        rendements[cle] = (rendements[cle] || 0) + Number(x.rendement_kg)
+      })
+    const soins = donnees.s
+      .filter((x) => x.prochaine_echeance && new Date(`${x.prochaine_echeance}T00:00:00`).getTime() >= aujourdhui)
+      .sort((a, b) => a.prochaine_echeance.localeCompare(b.prochaine_echeance))
+    return {
+      enCours,
+      surface: enCours.reduce((t, x) => t + Number(x.superficie), 0),
+      recoltes7j,
+      tetes: donnees.a.reduce((t, x) => t + (x.effectif || 1), 0),
+      annoncesActives: donnees.an.filter((x) => x.statut === 'disponible').length,
+      rendements: Object.entries(rendements).sort((a, b) => b[1] - a[1]).slice(0, 6),
+      soins,
+      nonLues: donnees.al.filter((x) => !x.lue),
+    }
+  }, [donnees])
+
+  if (!donnees || !calculs) return <Spinner />
+
+  const maxRendement = Math.max(1, ...calculs.rendements.map(([, v]) => v))
+  const parcellesAffichees = [...donnees.p]
+    .sort((a, b) => (a.date_recolte_prevue || '9').localeCompare(b.date_recolte_prevue || '9'))
+    .slice(0, 5)
 
   return (
-    <div className="page-tableau-de-bord">
-      <div className="entete-page apparait">
-        <span className="badge badge-vert" style={{ marginBottom: 12 }}>
-          {libelleRole}
-        </span>
-        <h1>{salutation()}{prenom ? `, ${prenom}` : ''} 👋</h1>
-<p className="encouragement">{messageEncouragement()}</p>
-        <p>Chaque jour est une nouvelle chance de prendre soin de ce qui compte. Voici un aperçu de votre espace Smart AgroTech.</p>
-      </div>
-
-      {estAdmin && (
-        <div className="bandeau-admin">
-          <div>
-            <strong>Espace administrateur</strong>
-            <p>Vous disposez des droits de supervision de la plateforme.</p>
-          </div>
-          <Link to="/administration" className="btn btn-primaire">
-            Ouvrir l’administration
-          </Link>
+    <div className="tdb">
+      <div className="tdb-entete">
+        <div>
+          <h1>Tableau de bord</h1>
+          <p>
+            {utilisateur?.prenom ? `${utilisateur.prenom} ${utilisateur.nom || ''}`.trim() : 'Votre espace'}
+            {' · '}
+            {new Date().toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' })}
+          </p>
         </div>
-      )}
-
-      <div className="grille-modules">
-        {modules.map((module) => (
-          <Link to={module.lien} key={module.titre} className="carte-module">
-            <span className="carte-module-icone" aria-hidden="true">{module.icone}</span>
-            <h3>{module.titre}</h3>
-            <p>{module.texte}</p>
-            <span className="carte-module-lien">Accéder →</span>
-          </Link>
-        ))}
+        {!estAcheteur && (
+          <Link to="/cultures" className="btn btn-primaire">+ Nouvelle parcelle</Link>
+        )}
       </div>
 
-      <section className="carte carte-info">
-        <h2>Mon profil</h2>
-        <p>
-          Retrouvez vos informations personnelles et mettez-les à jour à tout moment.
-        </p>
-        <Link to="/profil" className="btn btn-secondaire">
-          Voir mon profil
-        </Link>
+      <section className="kpi-grille">
+        {estAcheteur ? (
+          <>
+            <Indicateur libelle="Alertes non lues" valeur={calculs.nonLues.length} />
+            <Indicateur libelle="Mes annonces actives" valeur={calculs.annoncesActives} />
+          </>
+        ) : (
+          <>
+            <Indicateur
+              libelle="Surface en culture"
+              valeur={hectares(calculs.surface)}
+              detail={`${calculs.enCours.length} parcelle${calculs.enCours.length > 1 ? 's' : ''} en cours`}
+            />
+            <Indicateur
+              libelle="Récoltes à venir"
+              valeur={calculs.recoltes7j}
+              detail="dans les 7 prochains jours"
+            />
+            <Indicateur
+              libelle="Animaux suivis"
+              valeur={nombre(calculs.tetes)}
+              detail={`${donnees.a.length} fiche${donnees.a.length > 1 ? 's' : ''}`}
+            />
+            <Indicateur
+              libelle="Annonces en ligne"
+              valeur={calculs.annoncesActives}
+              detail="visibles sur le marché"
+            />
+          </>
+        )}
       </section>
+
+      <div className="tdb-colonnes">
+        <div className="tdb-principal">
+          {!estAcheteur && (
+            <section className="carte-app">
+              <div className="carte-app-tete">
+                <h2>Mes parcelles</h2>
+                <Link to="/cultures">Tout voir</Link>
+              </div>
+              {parcellesAffichees.length === 0 ? (
+                <div className="vide">
+                  <p>Aucune parcelle enregistrée.</p>
+                  <Link to="/cultures" className="btn btn-secondaire">Ajouter une parcelle</Link>
+                </div>
+              ) : (
+                <div className="tableau-defilant">
+                  <table className="tableau">
+                    <thead>
+                      <tr>
+                        <th>Parcelle</th>
+                        <th>Culture</th>
+                        <th>Surface</th>
+                        <th>Statut</th>
+                        <th>Récolte prévue</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parcellesAffichees.map((p) => {
+                        const st = STATUTS[p.statut] || STATUTS.preparation
+                        return (
+                          <tr key={p.id}>
+                            <td><strong>{p.nom}</strong></td>
+                            <td>{cap(p.culture)}</td>
+                            <td>{hectares(p.superficie)}</td>
+                            <td><span className={`pastille pastille-${st.classe}`}>{st.libelle}</span></td>
+                            <td>{dateLongue(p.date_recolte_prevue)}</td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
+          {!estAcheteur && (
+            <section className="carte-app">
+              <div className="carte-app-tete">
+                <h2>Rendement par culture</h2>
+                <span className="discret">Parcelles récoltées, en kg</span>
+              </div>
+              {calculs.rendements.length === 0 ? (
+                <div className="vide">
+                  <p>Les rendements apparaîtront ici une fois vos premières récoltes saisies.</p>
+                </div>
+              ) : (
+                <ul className="barres">
+                  {calculs.rendements.map(([culture, kg]) => (
+                    <li key={culture}>
+                      <span className="barres-nom">{culture}</span>
+                      <span className="barres-piste">
+                        <span className="barres-rempli" style={{ width: `${(kg / maxRendement) * 100}%` }} />
+                      </span>
+                      <span className="barres-valeur">{nombre(kg)} kg</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+
+          {estAcheteur && (
+            <section className="carte-app">
+              <div className="carte-app-tete"><h2>Marché</h2></div>
+              <div className="vide">
+                <p>Parcourez les annonces des producteurs de votre région.</p>
+                <Link to="/marche" className="btn btn-primaire">Voir les annonces</Link>
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="tdb-lateral">
+          <section className="carte-app">
+            <div className="carte-app-tete">
+              <h2>Alertes</h2>
+              <Link to="/alertes">Tout voir</Link>
+            </div>
+            {calculs.nonLues.length === 0 ? (
+              <div className="vide"><p>Aucune alerte non lue.</p></div>
+            ) : (
+              <ul className="liste-simple">
+                {calculs.nonLues.slice(0, 4).map((a) => (
+                  <li key={a.id}>
+                    <strong>{a.titre}</strong>
+                    <span className="discret">{dateLongue(a.date_creation)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {!estAcheteur && (
+            <section className="carte-app">
+              <div className="carte-app-tete">
+                <h2>Soins à prévoir</h2>
+                <Link to="/elevage">Élevage</Link>
+              </div>
+              {calculs.soins.length === 0 ? (
+                <div className="vide"><p>Aucun soin planifié.</p></div>
+              ) : (
+                <ul className="liste-simple">
+                  {calculs.soins.slice(0, 4).map((s) => (
+                    <li key={s.id}>
+                      <strong>{cap(s.type)}</strong>
+                      <span className="discret">
+                        {dateLongue(s.prochaine_echeance)} · {joursAvant(s.prochaine_echeance)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
     </div>
   )
 }

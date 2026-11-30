@@ -99,10 +99,23 @@ class ServicesMeteoTests(APITestCase):
         r = services.detecter_risques(services.resumer_par_jour(fausse_reponse(vent=18)))
         self.assertEqual(r[0][1].startswith('Vent fort'), True)
 
-    def test_sans_cle_api(self):
-        with self.settings(WEATHER_API_KEY=''):
+    def test_resume_open_meteo(self):
+        data = {'daily': {
+            'time': ['2026-11-30', '2026-12-01'],
+            'temperature_2m_max': [34.2, 41.0], 'temperature_2m_min': [22.0, 24.5],
+            'precipitation_sum': [0.0, 25.0], 'wind_speed_10m_max': [5.0, 16.0],
+            'weather_code': [1, 95],
+        }}
+        r = services.resumer_par_jour(data)
+        self.assertEqual(len(r), 2)
+        self.assertEqual(r[0]['description'], 'ciel dégagé')
+        self.assertEqual(r[1]['description'], 'orage')
+        self.assertEqual(len(services.detecter_risques(r)), 3)
+
+    def test_ville_introuvable(self):
+        with patch('alertes.services._appel_json', return_value={}):
             with self.assertRaises(services.MeteoIndisponible):
-                services.get_forecast('Dakar')
+                services.get_forecast('Villeinconnue')
 
 
 class MeteoEndpointTests(APITestCase):

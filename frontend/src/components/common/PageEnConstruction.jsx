@@ -36,7 +36,7 @@ export default function PageEnConstruction({
             <ul className="module-apercu-liste">
               {fonctionnalites.map((fonctionnalite) => (
                 <li key={fonctionnalite}>
-                  <span className="check-icone" aria-hidden="true">✓</span>
+                  <span className="check-icone" aria-hidden="true"></span>
                   {fonctionnalite}
                 </li>
               ))}
