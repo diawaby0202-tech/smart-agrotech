@@ -56,3 +56,36 @@ export async function obtenirStatistiques() {
   const { data } = await apiClient.get('/admin/stats/')
   return data
 }
+
+/**
+ * RF-22 : liste des annonces du marché, pour la modération.
+ */
+export async function listerAnnoncesModeration({ moderation, q } = {}) {
+  const { data } = await apiClient.get('/admin/annonces/', {
+    params: { moderation: moderation || undefined, q: q || undefined },
+  })
+  return Array.isArray(data) ? data : data?.results ?? []
+}
+
+/**
+ * RF-22 : masquer une annonce (elle disparaît du marché, restaurable).
+ */
+export async function masquerAnnonce(id) {
+  const { data } = await apiClient.post(`/admin/annonces/${id}/masquer/`)
+  return data
+}
+
+/**
+ * RF-22 : restaurer une annonce masquée.
+ */
+export async function restaurerAnnonce(id) {
+  const { data } = await apiClient.post(`/admin/annonces/${id}/restaurer/`)
+  return data
+}
+
+/**
+ * RF-22 : supprimer définitivement une annonce.
+ */
+export async function supprimerAnnonceAdmin(id) {
+  await apiClient.delete(`/admin/annonces/${id}/`)
+}

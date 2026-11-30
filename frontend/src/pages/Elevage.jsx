@@ -1,26 +1,11 @@
 import { useEffect, useState } from 'react'
-import imgBovin from '../assets/img/elevage-bovin.jpg'
-import imgCaprin from '../assets/img/elevage-caprin.jpg'
-import imgOvin from '../assets/img/elevage-ovin.jpg'
-import imgElevage from '../assets/img/elevage.jpg'
 import BandeauApercu from '../components/common/BandeauApercu'
 import Message from '../components/common/Message'
 import Spinner from '../components/common/Spinner'
 import ModalFormulaire from '../components/common/ModalFormulaire'
-import { animaux, messageErreur, suivis } from '../api/modulesService'
+import { animaux, messageErreur, pesees, reproductions, suivis } from '../api/modulesService'
 
 /* MODULE ÉLEVAGE — données réelles (API /api/animaux/ et /api/suivis-sanitaires/) */
-
-function visuelEspece(espece = '') {
-  const e = espece.toLowerCase()
-  if (e.includes('bov') || e.includes('vache') || e.includes('boeuf') || e.includes('bœuf'))
-    return { image: imgBovin, emoji: '🐄' }
-  if (e.includes('cap') || e.includes('chèvre') || e.includes('chevre'))
-    return { image: imgCaprin, emoji: '🐐' }
-  if (e.includes('ovin') || e.includes('mouton') || e.includes('brebis') || e.includes('bélier'))
-    return { image: imgOvin, emoji: '🐏' }
-  return { image: imgElevage, emoji: '🐾' }
-}
 
 const TYPES_SUIVI = [
   { valeur: 'vaccination', libelle: 'Vaccination' },
@@ -29,7 +14,7 @@ const TYPES_SUIVI = [
 ]
 const libelleType = Object.fromEntries(TYPES_SUIVI.map((t) => [t.valeur, t.libelle]))
 const libelleEtat = { bon: 'Bonne santé', attention: 'À surveiller', critique: 'Urgent' }
-const classeEtat = { bon: 'croissance', attention: 'semis', critique: 'floraison' }
+const classeEtat = { bon: 'ok', attention: 'attente', critique: 'danger' }
 
 function aujourdhui() {
   return new Date().toISOString().slice(0, 10)
@@ -53,21 +38,33 @@ function ageAnimal(naissance) {
 }
 
 const CHAMPS_ANIMAL = [
-  { nom: 'espece', label: 'Espèce (bovin, caprin, ovin…)', requis: true },
-  { nom: 'race', label: 'Race' },
-  { nom: 'identifiant', label: 'Identifiant / nom du lot' },
-  { nom: 'effectif', label: 'Effectif (1 = animal seul)', type: 'number', min: 1, requis: true },
-  { nom: 'date_naissance', label: 'Date de naissance', type: 'date' },
-  { nom: 'notes', label: 'Notes', type: 'textarea', pleineLargeur: true },
+  { nom: 'espece', label: 'Espèce', requis: true, aide: 'Ex. : chèvre, mouton, poule' },
+  { nom: 'race', label: 'Race', aide: 'Facultatif' },
+  { nom: 'identifiant', label: 'Identifiant / nom du lot', aide: 'Ex. : Lot A' },
+  { nom: 'effectif', label: 'Effectif', type: 'number', min: 1, requis: true, aide: '1 = un animal seul, ou le nombre t\'êtes dans le lot' },
+  { nom: 'date_naissance', label: 'Date de naissance', type: 'date', aide: 'Date approximative acceptée' },
+  { nom: 'notes', label: 'Notes', type: 'textarea', pleineLargeur: true, aide: 'Observations utiles' },
 ]
 const CHAMPS_SUIVI = [
   {
     nom: 'type', label: 'Type de soin', type: 'select',
     options: TYPES_SUIVI,
+    aide: '',
   },
-  { nom: 'date', label: 'Date du soin', type: 'date', requis: true },
-  { nom: 'prochaine_echeance', label: 'Prochaine échéance', type: 'date' },
-  { nom: 'description', label: 'Description (produit, dose…)', type: 'textarea', pleineLargeur: true },
+  { nom: 'date', label: 'Date du soin', type: 'date', requis: true, aide: '' },
+  { nom: 'prochaine_echeance', label: 'Prochaine échéance', type: 'date', aide: 'Laisser vide si inconnue' },
+  { nom: 'description', label: 'Description', type: 'textarea', pleineLargeur: true, aide: 'Produit utilisé, dose, observations' },
+]
+const CHAMPS_REPRO = [
+  { nom: 'date_saillie', label: 'Date de saillie / insémination', type: 'date', requis: true, aide: '' },
+  { nom: 'date_mise_bas_prevue', label: 'Mise bas prévue', type: 'date', aide: 'Laisser vide si inconnue' },
+  { nom: 'date_mise_bas', label: 'Mise bas réelle', type: 'date', aide: '' },
+  { nom: 'nb_petits', label: 'Nombre de petits', type: 'number', min: 0, aide: '' },
+  { nom: 'notes', label: 'Notes', type: 'textarea', pleineLargeur: true, aide: 'Observations utiles' },
+]
+const CHAMPS_PESEE = [
+  { nom: 'date', label: 'Date de la pesée', type: 'date', requis: true, aide: '' },
+  { nom: 'poids_kg', label: 'Poids moyen (kg)', type: 'number', min: 0, requis: true, aide: 'Pour un lot : poids moyen par animal' },
 ]
 
 export default function Elevage() {
@@ -78,6 +75,10 @@ export default function Elevage() {
   const [especeActive, setEspeceActive] = useState('Tous')
   const [formAnimal, setFormAnimal] = useState(null) // null | 'nouveau' | animal
   const [formSoin, setFormSoin] = useState(null) // null | animal
+  const [reproductionsListe, setReproductionsListe] = useState([])
+  const [peseesListe, setPeseesListe] = useState([])
+  const [formRepro, setFormRepro] = useState(null) // null | animal
+  const [formPesee, setFormPesee] = useState(null) // null | animal
 
   const [version, setVersion] = useState(0)
   const recharger = () => setVersion((v) => v + 1)
@@ -86,10 +87,17 @@ export default function Elevage() {
     let ignore = false
     ;(async () => {
       try {
-        const [a, s] = await Promise.all([animaux.lister(), suivis.lister()])
+        const [a, s, r, p] = await Promise.all([
+          animaux.lister(),
+          suivis.lister(),
+          reproductions.lister(),
+          pesees.lister(),
+        ])
         if (ignore) return
         setListe(a)
         setSoins(s)
+        setReproductionsListe(r)
+        setPeseesListe(p)
         setErreur('')
       } catch (e) {
         if (ignore) return
@@ -152,6 +160,70 @@ export default function Elevage() {
     recharger()
   }
 
+  /** Dernière pesée et évolution depuis la pesée précédente (suivi de la croissance). */
+  function croissance(animal) {
+    const mesures = peseesListe
+      .filter((p) => p.animal === animal.id)
+      .sort((a, b) => b.date.localeCompare(a.date))
+    if (mesures.length === 0) return null
+    const [derniere, precedente] = mesures
+    const poids = Number(derniere.poids_kg)
+    let evolution = ''
+    if (precedente) {
+      const ecart = poids - Number(precedente.poids_kg)
+      evolution = ` (${ecart >= 0 ? '+' : ''}${ecart.toFixed(1)} kg)`
+    }
+    return `${poids} kg le ${formaterDate(derniere.date)}${evolution}`
+  }
+
+  /** Reproduction en cours (mise bas à venir) ou dernière mise bas connue. */
+  function reproduction(animal) {
+    const cycles = reproductionsListe.filter((r) => r.animal === animal.id)
+    const enCours = cycles
+      .filter((r) => !r.date_mise_bas)
+      .sort((a, b) => b.date_saillie.localeCompare(a.date_saillie))[0]
+    if (enCours) {
+      if (!enCours.date_mise_bas_prevue) return `Saillie le ${formaterDate(enCours.date_saillie)}`
+      const ecart = ecartJours(enCours.date_mise_bas_prevue)
+      const quand = ecart < 0 ? `en retard de ${-ecart} j` : ecart === 0 ? "aujourd'hui" : `dans ${ecart} j`
+      return `Mise bas prévue le ${formaterDate(enCours.date_mise_bas_prevue)} (${quand})`
+    }
+    const derniere = cycles
+      .filter((r) => r.date_mise_bas)
+      .sort((a, b) => b.date_mise_bas.localeCompare(a.date_mise_bas))[0]
+    if (derniere) {
+      const petits = derniere.nb_petits != null ? ` · ${derniere.nb_petits} petit${derniere.nb_petits > 1 ? 's' : ''}` : ''
+      return `Dernière mise bas le ${formaterDate(derniere.date_mise_bas)}${petits}`
+    }
+    return null
+  }
+
+  async function enregistrerRepro(valeurs) {
+    try {
+      await reproductions.creer({
+        ...valeurs,
+        animal: formRepro.id,
+        date_mise_bas_prevue: valeurs.date_mise_bas_prevue || null,
+        date_mise_bas: valeurs.date_mise_bas || null,
+        nb_petits: valeurs.nb_petits === '' ? null : valeurs.nb_petits,
+      })
+    } catch (e) {
+      throw new Error(messageErreur(e), { cause: e })
+    }
+    setFormRepro(null)
+    recharger()
+  }
+
+  async function enregistrerPesee(valeurs) {
+    try {
+      await pesees.creer({ ...valeurs, animal: formPesee.id })
+    } catch (e) {
+      throw new Error(messageErreur(e), { cause: e })
+    }
+    setFormPesee(null)
+    recharger()
+  }
+
   async function supprimer(animal) {
     if (!window.confirm(`Supprimer la fiche « ${animal.identifiant || animal.espece} » et ses soins ?`)) return
     try {
@@ -170,9 +242,8 @@ export default function Elevage() {
   return (
     <div className="page-module">
       <BandeauApercu
-        icone="🐄"
-        titre="Gestion de l’élevage"
-        texte="Un troupeau en bonne santé, suivi au plus près : soins, vaccins, alertes."
+        titre="Élevage"
+        texte="Fiches des animaux, soins, pesées et reproduction."
       />
 
       {erreur && <Message type="erreur">{erreur}</Message>}
@@ -221,52 +292,70 @@ export default function Elevage() {
       ) : affiches.length === 0 ? (
         <div className="etat-vide">
           <strong>Aucun animal enregistré</strong>
-          <p>Cliquez sur « + Ajouter un animal » pour créer une fiche (animal seul ou lot).</p>
+          <p>Cliquez sur « + Ajouter un animal » pour créer votre première fiche.</p>
         </div>
       ) : (
-        <div className="grille-parcelles">
-          {affiches.map((animal) => {
-            const visuel = visuelEspece(animal.espece)
-            const etat = etatAnimal(animal)
-            const soin = prochainSoin(animal)
-            const ecart = soin ? ecartJours(soin.prochaine_echeance) : null
-            return (
-              <article key={animal.id} className="carte-parcelle">
-                <div className="carte-parcelle-visuel">
-                  <img src={visuel.image} alt={animal.espece} loading="lazy" />
-                  <span className="carte-parcelle-emoji" aria-hidden="true">{visuel.emoji}</span>
-                  <span className={`etiquette-statut etiquette-${classeEtat[etat]}`}>{libelleEtat[etat]}</span>
-                </div>
-                <div className="carte-parcelle-corps">
-                  <h3>{animal.identifiant || animal.espece}{animal.effectif > 1 ? ` (${animal.effectif} têtes)` : ''}</h3>
-                  <div className="carte-parcelle-meta">
-                    <span>🏷️ {animal.espece}{animal.race ? ` · ${animal.race}` : ''}</span>
-                    <span>🎂 {ageAnimal(animal.date_naissance)}</span>
-                    <span>💚 {libelleEtat[etat]}</span>
-                  </div>
-                  {soin ? (
-                    <p className="carte-parcelle-rappel">
-                      🔔 {libelleType[soin.type]} — {formaterDate(soin.prochaine_echeance)}
-                      {ecart < 0 ? ` (en retard de ${-ecart} j)` : ecart === 0 ? " (aujourd'hui)" : ` (dans ${ecart} j)`}
-                    </p>
-                  ) : (
-                    <p className="carte-parcelle-rappel">✅ Aucun soin planifié</p>
-                  )}
-                  <div className="carte-actions">
-                    <button type="button" className="btn btn-secondaire btn-petit" onClick={() => setFormSoin(animal)}>
-                      + Soin
-                    </button>
-                    <button type="button" className="btn btn-secondaire btn-petit" onClick={() => setFormAnimal(animal)}>
-                      Modifier
-                    </button>
-                    <button type="button" className="btn btn-danger btn-petit" onClick={() => supprimer(animal)}>
-                      Supprimer
-                    </button>
-                  </div>
-                </div>
-              </article>
-            )
-          })}
+        <div className="carte-app tableau-defilant">
+          <table className="tableau tableau-large">
+            <thead>
+              <tr>
+                <th>Animal</th>
+                <th>Espèce</th>
+                <th>Âge</th>
+                <th>État</th>
+                <th>Prochain soin</th>
+                <th>Suivi</th>
+                <th><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {affiches.map((animal) => {
+                const etat = etatAnimal(animal)
+                const soin = prochainSoin(animal)
+                const ecart = soin ? ecartJours(soin.prochaine_echeance) : null
+                const poidsTexte = croissance(animal)
+                const reproTexte = reproduction(animal)
+                return (
+                  <tr key={animal.id}>
+                    <td>
+                      <strong>{animal.identifiant || animal.espece}</strong>
+                      {animal.effectif > 1 && <div className="discret">{animal.effectif} têtes</div>}
+                    </td>
+                    <td>{animal.espece}{animal.race ? ` · ${animal.race}` : ''}</td>
+                    <td>{ageAnimal(animal.date_naissance)}</td>
+                    <td>
+                      <span className={`pastille pastille-${classeEtat[etat]}`}>{libelleEtat[etat]}</span>
+                    </td>
+                    <td>
+                      {soin ? (
+                        <>
+                          {libelleType[soin.type]}
+                          <div className="discret">
+                            {formaterDate(soin.prochaine_echeance)}
+                            {ecart < 0 ? ` · en retard de ${-ecart} j` : ecart === 0 ? " · aujourd'hui" : ` · dans ${ecart} j`}
+                          </div>
+                        </>
+                      ) : (
+                        <span className="discret">Aucun soin planifié</span>
+                      )}
+                    </td>
+                    <td>
+                      {poidsTexte && <div>Pesée : {poidsTexte}</div>}
+                      {reproTexte && <div className="discret">{reproTexte}</div>}
+                      {!poidsTexte && !reproTexte && <span className="discret">—</span>}
+                    </td>
+                    <td className="cellule-actions">
+                      <button type="button" className="lien-action" onClick={() => setFormSoin(animal)}>+ Soin</button>
+                      <button type="button" className="lien-action" onClick={() => setFormPesee(animal)}>+ Pesée</button>
+                      <button type="button" className="lien-action" onClick={() => setFormRepro(animal)}>+ Reproduction</button>
+                      <button type="button" className="lien-action" onClick={() => setFormAnimal(animal)}>Modifier</button>
+                      <button type="button" className="lien-action lien-danger" onClick={() => supprimer(animal)}>Supprimer</button>
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
         </div>
       )}
 
@@ -281,6 +370,30 @@ export default function Elevage() {
           }
           onSubmit={enregistrerAnimal}
           onFermer={() => setFormAnimal(null)}
+        />
+      )}
+
+      {formPesee && (
+        <ModalFormulaire
+          titre={`Nouvelle pesée — ${formPesee.identifiant || formPesee.espece}`}
+          champs={CHAMPS_PESEE}
+          valeursInitiales={{ date: aujourdhui(), poids_kg: '' }}
+          libelleBouton="Enregistrer la pesée"
+          onSubmit={enregistrerPesee}
+          onFermer={() => setFormPesee(null)}
+        />
+      )}
+
+      {formRepro && (
+        <ModalFormulaire
+          titre={`Reproduction — ${formRepro.identifiant || formRepro.espece}`}
+          champs={CHAMPS_REPRO}
+          valeursInitiales={{
+            date_saillie: aujourdhui(), date_mise_bas_prevue: '', date_mise_bas: '', nb_petits: '', notes: '',
+          }}
+          libelleBouton="Enregistrer"
+          onSubmit={enregistrerRepro}
+          onFermer={() => setFormRepro(null)}
         />
       )}
 

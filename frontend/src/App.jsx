@@ -1,4 +1,4 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+﻿import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
 import { RouteProtegee, RoutePublique } from './routes/RouteProtegee'
 import Layout from './components/layout/Layout'
@@ -15,6 +15,7 @@ import NonTrouve from './pages/NonTrouve'
 import Administration from './pages/admin/Administration'
 import GestionUtilisateurs from './pages/admin/GestionUtilisateurs'
 import Statistiques from './pages/admin/Statistiques'
+import ModerationAnnonces from './pages/admin/ModerationAnnonces'
 
 export default function App() {
   return (
@@ -22,7 +23,7 @@ export default function App() {
       <BrowserRouter>
         <Routes>
           <Route element={<Layout />}>
-            {/* Accueil public ; modules réservés aux utilisateurs connectés */}
+            {/* Accueil public ; modules rÃ©servÃ©s aux utilisateurs connectÃ©s */}
             <Route index element={<Accueil />} />
             <Route path="/cultures" element={<RouteProtegee><Cultures /></RouteProtegee>} />
             <Route path="/elevage" element={<RouteProtegee><Elevage /></RouteProtegee>} />
@@ -91,6 +92,15 @@ export default function App() {
               }
             />
 
+            <Route
+              path="/administration/annonces"
+              element={
+                <RouteProtegee roles={['admin']}>
+                  <ModerationAnnonces />
+                </RouteProtegee>
+              }
+            />
+
             {/* Divers */}
             <Route path="/accueil" element={<Navigate to="/" replace />} />
             <Route path="*" element={<NonTrouve />} />
@@ -100,3 +110,4 @@ export default function App() {
     </AuthProvider>
   )
 }
+

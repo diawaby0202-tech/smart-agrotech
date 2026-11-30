@@ -1,41 +1,42 @@
 import { useEffect, useState } from 'react'
-import imgMil from '../assets/img/culture-mil.jpg'
-import imgTomates from '../assets/img/marche-tomates.jpg'
-import imgBoeuf from '../assets/img/elevage-bovin.jpg'
-import imgOignons from '../assets/img/marche-oignons.jpg'
+import imgMil from '../assets/img/culture-mil.jpeg'
+import imgTomates from '../assets/img/marche-tomates.jpeg'
+import imgBoeuf from '../assets/img/elevage-bovin.jpeg'
+import imgOignons from '../assets/img/marche-oignons.jpeg'
 import imgMarche from '../assets/img/marche.jpg'
-import '../styles-modules.css'
 import BandeauApercu from '../components/common/BandeauApercu'
 import Message from '../components/common/Message'
 import Spinner from '../components/common/Spinner'
 import ModalFormulaire from '../components/common/ModalFormulaire'
 import { useAuth } from '../context/AuthContext'
 import { annonces, messageErreur } from '../api/modulesService'
+import '../styles-modules.css'
 
 /* MODULE MARCHÉ — données réelles (API /api/annonces/) */
 
 const CATEGORIES = [
-  { valeur: 'cereales', libelle: 'Céréales', emoji: '🌾', image: imgMil },
-  { valeur: 'legumes', libelle: 'Légumes', emoji: '🍅', image: imgTomates },
-  { valeur: 'fruits', libelle: 'Fruits', emoji: '🍉', image: imgOignons },
-  { valeur: 'betail', libelle: 'Bétail', emoji: '🐄', image: imgBoeuf },
-  { valeur: 'intrants', libelle: 'Intrants / matériel', emoji: '🧰', image: imgMarche },
-  { valeur: 'autre', libelle: 'Autre', emoji: '📦', image: imgMarche },
+  { valeur: 'cereales', libelle: 'Céréales', emoji: '', image: imgMil },
+  { valeur: 'legumes', libelle: 'Légumes', emoji: '', image: imgTomates },
+  { valeur: 'fruits', libelle: 'Fruits', emoji: '', image: imgOignons },
+  { valeur: 'betail', libelle: 'Bétail', emoji: '', image: imgBoeuf },
+  { valeur: 'intrants', libelle: 'Intrants / matériel', emoji: '', image: imgMarche },
+  { valeur: 'autre', libelle: 'Autre', emoji: '', image: imgMarche },
 ]
 const parCategorie = Object.fromEntries(CATEGORIES.map((c) => [c.valeur, c]))
 const formatPrix = new Intl.NumberFormat('fr-FR')
 
 const CHAMPS = [
-  { nom: 'titre', label: "Titre de l'annonce", requis: true, pleineLargeur: true },
+  { nom: 'titre', label: 'Titre de l\'annonce', requis: true, pleineLargeur: true, aide: 'exemple : 50 kg de mil, 3 tetes de boeufs... ce qui vous interesse d\'acheter ou de vendre' },
   {
     nom: 'categorie', label: 'Catégorie', type: 'select',
     options: CATEGORIES.map((c) => ({ valeur: c.valeur, libelle: c.libelle })),
+    aide: 'Choisissez le type de produit : cereales, legumes, betail, intrants...',
   },
-  { nom: 'prix', label: 'Prix (FCFA)', type: 'number', min: 0, requis: true },
-  { nom: 'quantite', label: 'Quantité (ex. 50 kg, 3 têtes)' },
-  { nom: 'zone', label: 'Zone / ville' },
-  { nom: 'image', label: 'Photo (5 Mo maximum)', type: 'file', pleineLargeur: true },
-  { nom: 'description', label: 'Description', type: 'textarea', pleineLargeur: true },
+  { nom: 'prix', label: 'Prix (FCFA)', type: 'number', min: 0, requis: true, aide: 'prix au detail - leavez 0 si vous demandez un devis' },
+  { nom: 'quantite', label: 'Quantite (ex. 50 kg, 3 tetes)', aide: 'la quantite disponible - optionnel si vous discutez du prix a l unite' },
+  { nom: 'zone', label: 'Zone / ville', aide: 'ex. : Dakar, Thiès, Kaolack... localisation pour les acheteurs proches' },
+  { nom: 'image', label: 'Photo (5 Mo maximum)', type: 'file', pleineLargeur: true, aide: 'une photo claire aide beaucoup - jpg ou png de preference' },
+  { nom: 'description', label: 'Description', type: 'textarea', pleineLargeur: true, aide: 'décrivez l\'etat, la qualité, ce qui le rend spécial... les acheteurs apprécient les détails' },
 ]
 
 export default function Marche() {
@@ -49,6 +50,10 @@ export default function Marche() {
   const [rechercheEnvoyee, setRechercheEnvoyee] = useState('')
   const [categorie, setCategorie] = useState('')
   const [mesAnnonces, setMesAnnonces] = useState(false)
+  const [zone, setZone] = useState('')
+  const [prixMin, setPrixMin] = useState('')
+  const [prixMax, setPrixMax] = useState('')
+  const [avances, setAvances] = useState({ zone: '', prixMin: '', prixMax: '' })
   const [formulaire, setFormulaire] = useState(null) // null | 'nouvelle' | annonce
   const [telephoneVisible, setTelephoneVisible] = useState(null)
 
@@ -58,6 +63,15 @@ export default function Marche() {
     return () => clearTimeout(minuteur)
   }, [recherche])
 
+  // même attente pour les filtres zone et prix (RF-17)
+  useEffect(() => {
+    const minuteur = setTimeout(
+      () => setAvances({ zone: zone.trim(), prixMin, prixMax }),
+      350,
+    )
+    return () => clearTimeout(minuteur)
+  }, [zone, prixMin, prixMax])
+
   const [version, setVersion] = useState(0)
   const recharger = () => setVersion((v) => v + 1)
 
@@ -65,7 +79,10 @@ export default function Marche() {
     let ignore = false
     ;(async () => {
       try {
-        const donnees = await annonces.lister({ q: rechercheEnvoyee, categorie, mesAnnonces })
+        const donnees = await annonces.lister({
+          q: rechercheEnvoyee, categorie, mesAnnonces,
+          zone: avances.zone, prixMin: avances.prixMin, prixMax: avances.prixMax,
+        })
         if (ignore) return
         setListe(donnees)
         setErreur('')
@@ -79,7 +96,7 @@ export default function Marche() {
     return () => {
       ignore = true
     }
-  }, [rechercheEnvoyee, categorie, mesAnnonces, version])
+  }, [rechercheEnvoyee, categorie, mesAnnonces, avances, version])
 
   async function enregistrer(valeurs) {
     try {
@@ -129,27 +146,25 @@ export default function Marche() {
   return (
     <div className="page-module">
       <BandeauApercu
-        icone="🛒"
-        titre="Marché agricole"
-        texte="Achetez et vendez des produits locaux, directement entre producteurs et acheteurs."
+        titre="Marché"
+        texte="Annonces des producteurs : achetez et vendez directement."
       />
 
       <div className="barre-recherche-marche">
         <input
           type="search"
-          placeholder="Rechercher un produit…"
+          placeholder="Rechercher un produit"
           aria-label="Rechercher une annonce"
           value={recherche}
           onChange={(e) => setRecherche(e.target.value)}
         />
-        <span className="barre-recherche-icone" aria-hidden="true">🔍</span>
-        {peutVendre && (
+                {peutVendre && (
           <button
             type="button"
             className="btn btn-primaire btn-petit puce-action"
             onClick={() => setFormulaire('nouvelle')}
           >
-            + Vendre
+            + Publier une annonce
           </button>
         )}
       </div>
@@ -184,74 +199,100 @@ export default function Marche() {
         )}
       </div>
 
+      <div className="filtres-avances">
+        <input
+          type="text"
+          placeholder="Zone / ville (ex. Thiès)"
+          aria-label="Filtrer par zone"
+          value={zone}
+          onChange={(e) => setZone(e.target.value)}
+        />
+        <input
+          type="number"
+          min="0"
+          placeholder="Prix min (FCFA)"
+          aria-label="Prix minimum"
+          value={prixMin}
+          onChange={(e) => setPrixMin(e.target.value)}
+        />
+        <input
+          type="number"
+          min="0"
+          placeholder="Prix max (FCFA)"
+          aria-label="Prix maximum"
+          value={prixMax}
+          onChange={(e) => setPrixMax(e.target.value)}
+        />
+        {(zone || prixMin || prixMax) && (
+          <button
+            type="button"
+            className="btn btn-fantome btn-petit"
+            onClick={() => { setZone(''); setPrixMin(''); setPrixMax('') }}
+          >
+            Effacer les filtres
+          </button>
+        )}
+      </div>
+
       {erreur && <Message type="erreur">{erreur}</Message>}
 
       {chargement ? (
         <Spinner taille={32} />
       ) : liste.length === 0 ? (
         <div className="etat-vide">
-          <strong>Aucune annonce trouvée</strong>
-          <p>Modifiez votre recherche ou vos filtres{peutVendre ? ', ou publiez la première annonce.' : '.'}</p>
+          <strong>Aucune annonce pour l'instant</strong>
+          <p>{peutVendre ? 'Publiez votre première annonce pour la rendre visible aux acheteurs.' : 'Essayez des filtres plus larges ou revenez plus tard.'}</p>
         </div>
       ) : (
-        <div className="grille-annonces">
+        <div className="mc-grille">
           {liste.map((annonce) => {
             const cat = parCategorie[annonce.categorie] || parCategorie.autre
-            const image = annonce.image || annonce.photo || cat.image
+            const image = annonce.image || annonce.photo
+            const disponible = annonce.statut === 'disponible'
             return (
-              <article key={annonce.id} className="carte-annonce">
-                <div className="carte-annonce-visuel">
-                  <img src={image} alt={annonce.titre} loading="lazy" />
-                  <span className="carte-annonce-emoji" aria-hidden="true">{cat.emoji}</span>
-                  {annonce.zone && <span className="carte-annonce-zone">📍 {annonce.zone}</span>}
+              <article key={annonce.id} className={`mc ${disponible ? '' : 'mc-inactive'}`}>
+                <div className="mc-photo">
+                  {image ? (
+                    <img src={image} alt={annonce.titre} loading="lazy" />
+                  ) : (
+                    <div className="mc-photo-vide" aria-hidden="true" />
+                  )}
+                  <span className="mc-badge">{cat.libelle}</span>
+                  {!disponible && (
+                    <span className="mc-statut">{annonce.statut === 'vendue' ? 'Vendue' : 'Retirée'}</span>
+                  )}
                 </div>
-                <div className="carte-annonce-corps">
-                  <span className="carte-annonce-cat">
-                    {cat.libelle}
-                    {annonce.statut !== 'disponible' && (
-                      <> · <span className="etiquette-vendue">{annonce.statut === 'vendue' ? 'Vendue' : 'Retirée'}</span></>
-                    )}
-                  </span>
-                  <h3>{annonce.titre}</h3>
-                  <p className="carte-annonce-prix">{formatPrix.format(annonce.prix)} FCFA</p>
-                  {annonce.quantite && <p className="carte-annonce-quantite">Quantité : {annonce.quantite}</p>}
-                  <div className="carte-annonce-pied">
-                    <span className="carte-annonce-vendeur">👤 {annonce.vendeur_nom}</span>
-                  </div>
+                <div className="mc-corps">
+                  <h3 className="mc-titre">{annonce.titre}</h3>
+                  <p className="mc-prix">{formatPrix.format(annonce.prix)} FCFA</p>
+                  <p className="mc-meta">
+                    {[annonce.quantite && `Qté : ${annonce.quantite}`, annonce.zone].filter(Boolean).join(' · ') || '\u00a0'}
+                  </p>
+                  <p className="mc-meta mc-vendeur">{annonce.vendeur_nom}</p>
 
                   {annonce.est_proprietaire ? (
-                    <div className="carte-actions">
-                      {annonce.statut === 'disponible' ? (
-                        <button type="button" className="btn btn-secondaire btn-petit" onClick={() => changerStatut(annonce, 'vendue')}>
-                          Marquer vendue
-                        </button>
-                      ) : (
-                        <button type="button" className="btn btn-secondaire btn-petit" onClick={() => changerStatut(annonce, 'disponible')}>
-                          Remettre en vente
-                        </button>
-                      )}
-                      <button type="button" className="btn btn-secondaire btn-petit" onClick={() => setFormulaire(annonce)}>
-                        Modifier
+                    <div className="mc-actions">
+                      <button
+                        type="button"
+                        className="lien-action"
+                        onClick={() => changerStatut(annonce, disponible ? 'vendue' : 'disponible')}
+                      >
+                        {disponible ? 'Vendue' : 'Remettre'}
                       </button>
-                      <button type="button" className="btn btn-danger btn-petit" onClick={() => supprimer(annonce)}>
-                        Supprimer
-                      </button>
+                      <button type="button" className="lien-action" onClick={() => setFormulaire(annonce)}>Modifier</button>
+                      <button type="button" className="lien-action lien-danger" onClick={() => supprimer(annonce)}>Supprimer</button>
                     </div>
                   ) : telephoneVisible === annonce.id ? (
                     annonce.vendeur_telephone ? (
-                      <a className="btn btn-secondaire btn-petit btn-plein" href={`tel:${annonce.vendeur_telephone}`}>
-                        📞 {annonce.vendeur_telephone}
+                      <a className="mc-bouton" href={`tel:${annonce.vendeur_telephone}`}>
+                        {annonce.vendeur_telephone}
                       </a>
                     ) : (
-                      <p className="carte-annonce-quantite">Numéro non renseigné par le vendeur.</p>
+                      <p className="mc-meta">Numéro non renseigné.</p>
                     )
                   ) : (
-                    <button
-                      type="button"
-                      className="btn btn-secondaire btn-petit btn-plein"
-                      onClick={() => setTelephoneVisible(annonce.id)}
-                    >
-                      Contacter le vendeur
+                    <button type="button" className="mc-bouton" onClick={() => setTelephoneVisible(annonce.id)}>
+                      Contacter
                     </button>
                   )}
                 </div>

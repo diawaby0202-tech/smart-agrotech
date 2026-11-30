@@ -22,6 +22,10 @@ class Parcelle(models.Model):
     statut = models.CharField(
         max_length=20, choices=StatutParcelle.choices, default=StatutParcelle.PREPARATION
     )
+    rendement_kg = models.DecimalField(
+        max_digits=10, decimal_places=2, null=True, blank=True,
+        help_text='Quantité récoltée (kg), à renseigner à la récolte',
+    )
     notes = models.TextField(blank=True)
     date_creation = models.DateTimeField(auto_now_add=True)
 

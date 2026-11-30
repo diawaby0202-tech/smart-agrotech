@@ -39,3 +39,32 @@ class SuiviSanitaire(models.Model):
 
     def __str__(self):
         return f'{self.type} - {self.animal}'
+
+
+class Reproduction(models.Model):
+    """Suivi de la reproduction : saillie / insémination, mise bas prévue et réelle."""
+    animal = models.ForeignKey(Animal, on_delete=models.CASCADE, related_name='reproductions')
+    date_saillie = models.DateField(help_text='Date de saillie ou d\'insémination')
+    date_mise_bas_prevue = models.DateField(null=True, blank=True)
+    date_mise_bas = models.DateField(null=True, blank=True, help_text='Date réelle de la mise bas')
+    nb_petits = models.PositiveIntegerField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ['-date_saillie']
+
+    def __str__(self):
+        return f'Reproduction {self.animal} ({self.date_saillie})'
+
+
+class Pesee(models.Model):
+    """Suivi de la croissance : pesées successives d'un animal ou d'un lot."""
+    animal = models.ForeignKey(Animal, on_delete=models.CASCADE, related_name='pesees')
+    date = models.DateField()
+    poids_kg = models.DecimalField(max_digits=7, decimal_places=2, help_text='Poids moyen en kg')
+
+    class Meta:
+        ordering = ['-date']
+
+    def __str__(self):
+        return f'{self.animal} : {self.poids_kg} kg ({self.date})'

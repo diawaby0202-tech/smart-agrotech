@@ -6,8 +6,13 @@ from rest_framework.decorators import action
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from .models import Animal, SuiviSanitaire
-from .serializers import AnimalSerializer, SuiviSanitaireSerializer
+from .models import Animal, Pesee, Reproduction, SuiviSanitaire
+from .serializers import (
+    AnimalSerializer,
+    PeseeSerializer,
+    ReproductionSerializer,
+    SuiviSanitaireSerializer,
+)
 
 
 class AnimalViewSet(viewsets.ModelViewSet):
@@ -23,6 +28,10 @@ class AnimalViewSet(viewsets.ModelViewSet):
         return qs
 
     def perform_create(self, serializer):
+        # Seuls les producteurs et admins peuvent créer des animaux
+        if self.request.user.role not in ['producteur', 'admin']:
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Seuls les producteurs peuvent créer des animaux")
         serializer.save(proprietaire=self.request.user)
 
 
@@ -51,3 +60,29 @@ class SuiviSanitaireViewSet(viewsets.ModelViewSet):
             prochaine_echeance__lte=today + timedelta(days=jours),
         ).order_by('prochaine_echeance')
         return Response(self.get_serializer(qs, many=True).data)
+
+
+class ReproductionViewSet(viewsets.ModelViewSet):
+    """Suivi de la reproduction du troupeau (module Élevage)."""
+    serializer_class = ReproductionSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = Reproduction.objects.filter(animal__proprietaire=self.request.user)
+        animal = self.request.query_params.get('animal')
+        if animal:
+            qs = qs.filter(animal_id=animal)
+        return qs
+
+
+class PeseeViewSet(viewsets.ModelViewSet):
+    """Suivi de la croissance : pesées d'un animal ou d'un lot."""
+    serializer_class = PeseeSerializer
+    permission_classes = [IsAuthenticated]
+
+    def get_queryset(self):
+        qs = Pesee.objects.filter(animal__proprietaire=self.request.user)
+        animal = self.request.query_params.get('animal')
+        if animal:
+            qs = qs.filter(animal_id=animal)
+        return qs

@@ -8,7 +8,7 @@ class ParcelleSerializer(serializers.ModelSerializer):
         model = Parcelle
         fields = [
             'id', 'nom', 'culture', 'superficie', 'localisation', 'date_semis',
-            'date_recolte_prevue', 'statut', 'notes', 'date_creation',
+            'date_recolte_prevue', 'statut', 'rendement_kg', 'notes', 'date_creation',
         ]
         read_only_fields = ['id', 'date_creation']
 
@@ -20,6 +20,11 @@ class ParcelleSerializer(serializers.ModelSerializer):
                 'La date de récolte doit être après la date de semis.'
             )
         return data
+
+    def validate_rendement_kg(self, value):
+        if value is not None and value < 0:
+            raise serializers.ValidationError('Le rendement ne peut pas être négatif.')
+        return value
 
     def validate_superficie(self, value):
         if value <= 0:

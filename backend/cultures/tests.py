@@ -64,3 +64,39 @@ class ParcelleTests(APITestCase):
         self.client.force_authenticate(self.u1)
         noms = [p['nom'] for p in self.client.get(self.url + 'calendrier/').json()]
         self.assertEqual(noms, ['a', 'b'])
+
+
+class RendementTests(APITestCase):
+    def setUp(self):
+        self.u1 = creer('r1@x.com')
+        self.u2 = creer('r2@x.com')
+        self.client.force_authenticate(self.u1)
+
+    def test_rendement_enregistre_et_valide(self):
+        r = self.client.post('/api/parcelles/', {
+            'nom': 'P', 'culture': 'Mil', 'superficie': '2', 'statut': 'recoltee',
+            'rendement_kg': '1500',
+        })
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(r.json()['rendement_kg'], '1500.00')
+        r = self.client.post('/api/parcelles/', {
+            'nom': 'P', 'culture': 'Mil', 'superficie': '2', 'rendement_kg': '-5',
+        })
+        self.assertEqual(r.status_code, 400)
+
+    def test_historique_groupe_par_saison(self):
+        for nom, an, kg, ha in [('a', 2025, 1000, 2), ('b', 2025, 500, 1), ('c', 2026, 900, 3)]:
+            Parcelle.objects.create(
+                proprietaire=self.u1, nom=nom, culture='Mil', superficie=ha,
+                statut='recoltee', rendement_kg=kg, date_recolte_prevue=date(an, 10, 1),
+            )
+        # à ignorer : non récoltée, sans rendement, autre utilisateur
+        Parcelle.objects.create(proprietaire=self.u1, nom='x', culture='m', superficie=1, statut='semee')
+        Parcelle.objects.create(proprietaire=self.u1, nom='y', culture='m', superficie=1, statut='recoltee')
+        Parcelle.objects.create(proprietaire=self.u2, nom='z', culture='m', superficie=1,
+                                statut='recoltee', rendement_kg=99)
+        data = self.client.get('/api/parcelles/historique-rendements/').json()
+        self.assertEqual([b['saison'] for b in data], [2026, 2025])
+        self.assertEqual(data[1]['total_kg'], 1500.0)
+        self.assertEqual(len(data[1]['parcelles']), 2)
+        self.assertEqual(data[0]['parcelles'][0]['rendement_kg_ha'], 300.0)

@@ -105,3 +105,134 @@
 .carte-alerte-entete .etiquette-statut {
   position: static;
 }
+/* === PAGE CONNEXION : Largeurs et hauteurs identiques === */
+
+/* === PAGE CONNEXION : Suppression bordure fond === */
+
+.auth-container {
+  display: flex;
+  height: 100%;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  border: none;          /* ← CETTE LIGNE ENLEVE LA BORDURE */
+}
+
+.auth-image-left,
+.auth-formulaire-zone {
+  flex: 1;
+  width: 50%;
+  padding: 0;
+  border: none;
+  box-sizing: border-box;
+  border-radius: var(--rayon-lg); 
+  border: 2px solid var(--blanc);
+}
+
+.auth-image-left img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: var(--rayon-lg); /* Image qui suit le conteneur */
+  border: none;
+  
+
+  
+}
+
+.auth-formulaire-zone {
+  width: 50%;
+  padding: 0;
+}
+
+@media (max-width: 768px) {
+  .auth-image-left,
+  .auth-formulaire-zone {
+    width: 100%;
+  }
+}
+
+/* --- Marché : filtres avancés (zone, prix) -------------------------------- */
+.filtres-avances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.filtres-avances input {
+  flex: 1 1 160px;
+  min-width: 0;
+  padding: 10px 14px;
+  font: inherit;
+  border: 1.5px solid var(--bordure, #d1d5db);
+  border-radius: var(--rayon-sm);
+  background: var(--blanc);
+}
+
+/* --- Cultures : onglets, calendrier des récoltes, historique -------------- */
+.onglets-vue {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0 18px;
+}
+.onglet-vue {
+  padding: 9px 16px;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ardoise-700);
+  background: var(--blanc);
+  border: 1.5px solid var(--ardoise-200);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.onglet-vue.actif {
+  color: var(--blanc);
+  background: var(--vert-600);
+  border-color: var(--vert-600);
+}
+.calendrier-mois { margin-bottom: 22px; }
+.calendrier-mois h3 { margin: 0 0 10px; color: var(--vert-800); }
+.calendrier-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.calendrier-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 14px;
+  background: var(--blanc);
+  border: 1px solid var(--ardoise-200);
+  border-left: 4px solid var(--vert-500);
+  border-radius: var(--rayon-sm);
+}
+.calendrier-jour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 48px;
+  padding: 6px 8px;
+  background: var(--vert-50);
+  border-radius: var(--rayon-sm);
+  line-height: 1.1;
+}
+.calendrier-jour strong { font-size: 1.3rem; color: var(--vert-800); }
+.calendrier-jour small { text-transform: uppercase; color: var(--ardoise-500); }
+.calendrier-detail { display: flex; flex-direction: column; flex: 1 1 160px; }
+.calendrier-detail small { color: var(--ardoise-500); }
+.calendrier-rappel { font-size: 0.9rem; color: var(--or-600); font-weight: 600; }
+.saison-bloc { margin-bottom: 24px; }
+.saison-bloc h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 12px;
+  margin: 0 0 10px;
+  color: var(--vert-800);
+}
+.saison-total { font-size: 0.95rem; font-weight: 600; color: var(--ardoise-500); }
+
+/* --- Administration : cellules secondaires ------------------------------- */
+.cellule-secondaire { font-size: 0.85rem; color: var(--ardoise-500); }
+.carte-alerte-entete .etiquette-statut { position: static; }
