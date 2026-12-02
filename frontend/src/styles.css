@@ -58,7 +58,7 @@
   --max: 1160px;
 
   font: 16px/1.6 var(--corps);
-  color-scheme: light dark;
+  color-scheme: light;
   color: var(--ardoise-700);
   background: var(--blanc);
   -webkit-font-smoothing: antialiased;
@@ -1179,36 +1179,6 @@ img {
   gap: 12px;
   justify-content: center;
   flex-wrap: wrap;
-}
-
-/* --- Mode sombre ---------------------------------------------------------- */
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --encre: #f1f5f9;
-    --ardoise-700: #cbd5e1;
-    --ardoise-500: #94a3b8;
-    --ardoise-400: #64748b;
-    --ardoise-200: #1e293b;
-    --ardoise-100: #1e293b;
-    --ardoise-50: #0f172a;
-    --blanc: #0b1220;
-    --vert-50: #0f2e1c;
-    --vert-100: #14351f;
-  }
-  body { background: #0b1220; }
-  .navbar {
-    background: rgba(11, 18, 32, 0.82);
-    border-bottom-color: #1e293b;
-  }
-  .carte, .carte-module, .carte-stat, .auth-carte, .stat-item {
-    background: #131c2e;
-    border-color: #1e293b;
-  }
-  .tableau th { background: #131c2e; }
-  .carte-public { background: #131c2e; border-color: #1e293b; }
-  .accueil-hero { background: linear-gradient(180deg, #0f2e1c 0%, #0b1220 70%); }
-  .etiquette { background: #131c2e; border-color: #14351f; }
 }
 
 /* --- Responsive ----------------------------------------------------------- */

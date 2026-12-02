@@ -57,6 +57,7 @@ function LayoutConnecte() {
       </header>
       <Sidebar
         role={utilisateur?.role}
+        utilisateur={utilisateur}
         alertesNonLues={nonLues}
         ouverte={menuOuvert}
         onNavigate={() => setMenuOuvert(false)}
