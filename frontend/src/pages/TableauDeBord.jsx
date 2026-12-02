@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
 import { alertes, animaux, annonces, parcelles, suivis } from '../api/modulesService'
 import Spinner from '../components/common/Spinner'
+import { Icone } from '../components/layout/Sidebar'
 import TableauDeBordAdmin from './TableauDeBordAdmin'
 
 const STATUTS = {
@@ -41,6 +42,45 @@ function Indicateur({ libelle, valeur, detail }) {
       <div className="kpi-libelle">{libelle}</div>
       <div className="kpi-valeur">{valeur}</div>
       {detail && <div className="kpi-detail">{detail}</div>}
+    </div>
+  )
+}
+
+const COULEURS_STATUT = {
+  preparation: '#94a3b8',
+  semee: '#0284c7',
+  croissance: '#16a34a',
+  recoltee: '#14532d',
+}
+
+function Repartition({ parcelles: liste }) {
+  const total = liste.length
+  const comptes = liste.reduce((acc, p) => {
+    acc[p.statut] = (acc[p.statut] || 0) + 1
+    return acc
+  }, {})
+  const entrees = Object.entries(comptes).sort((a, b) => b[1] - a[1])
+  const enCours = total - (comptes.recoltee || 0)
+  const pourcentEnCours = total ? Math.round((enCours / total) * 100) : 0
+
+  return (
+    <div className="carte-donut">
+      <div className="donut" style={{ '--valeur': pourcentEnCours }}>
+        <div className="donut-centre">
+          <strong>{pourcentEnCours}%</strong>
+          <span>en cours</span>
+        </div>
+      </div>
+      <ul className="donut-legende">
+        {entrees.map(([statut, n]) => (
+          <li key={statut}>
+            <span className="donut-puce" style={{ background: COULEURS_STATUT[statut] || '#94a3b8' }} />
+            {(STATUTS[statut] || STATUTS.preparation).libelle}
+            <strong>{n}</strong>
+          </li>
+        ))}
+        {entrees.length === 0 && <li>Aucune parcelle enregistrée.</li>}
+      </ul>
     </div>
   )
 }
@@ -130,11 +170,27 @@ function TableauDeBordProducteur() {
       <section className="kpi-grille">
         {estAcheteur ? (
           <>
-            <Indicateur libelle="Alertes non lues" valeur={calculs.nonLues.length} />
+            <div className="kpi kpi-vedette">
+              <span className="kpi-vedette-maj">● Aujourd’hui</span>
+              <div className="kpi-libelle">Alertes non lues</div>
+              <div className="kpi-valeur">{calculs.nonLues.length}</div>
+            </div>
             <Indicateur libelle="Mes annonces actives" valeur={calculs.annoncesActives} />
           </>
         ) : (
           <>
+            <div className="kpi kpi-vedette">
+              <span className="kpi-vedette-maj">● Prochaine récolte</span>
+              <div className="kpi-libelle">
+                {parcellesAffichees[0] ? `${cap(parcellesAffichees[0].culture)} · ${parcellesAffichees[0].nom}` : 'Aucune parcelle'}
+              </div>
+              <div className="kpi-valeur">
+                {parcellesAffichees[0] ? joursAvant(parcellesAffichees[0].date_recolte_prevue) : '—'}
+              </div>
+              <div className="kpi-detail">
+                {parcellesAffichees[0] ? dateLongue(parcellesAffichees[0].date_recolte_prevue) : 'Ajoutez votre première parcelle'}
+              </div>
+            </div>
             <Indicateur
               libelle="Surface en culture"
               valeur={hectares(calculs.surface)}
@@ -242,6 +298,13 @@ function TableauDeBordProducteur() {
         </div>
 
         <div className="tdb-lateral">
+          {!estAcheteur && donnees.p.length > 0 && (
+            <section className="carte-app">
+              <div className="carte-app-tete"><h2>Répartition des parcelles</h2></div>
+              <Repartition parcelles={donnees.p} />
+            </section>
+          )}
+
           <section className="carte-app">
             <div className="carte-app-tete">
               <h2>Alertes</h2>
@@ -250,11 +313,15 @@ function TableauDeBordProducteur() {
             {calculs.nonLues.length === 0 ? (
               <div className="vide"><p>Aucune alerte non lue.</p></div>
             ) : (
-              <ul className="liste-simple">
+              <ul className="liste-simple liste-transactions">
                 {calculs.nonLues.slice(0, 4).map((a) => (
                   <li key={a.id}>
-                    <strong>{a.titre}</strong>
-                    <span className="discret">{dateLongue(a.date_creation)}</span>
+                    <span className="transaction-icone" aria-hidden="true"><Icone nom="alertes" taille={16} /></span>
+                    <span className="transaction-texte">
+                      <strong>{a.titre}</strong>
+                      <span className="discret">{dateLongue(a.date_creation)}</span>
+                    </span>
+                    <span className="pastille pastille-attente">Non lue</span>
                   </li>
                 ))}
               </ul>
@@ -270,17 +337,27 @@ function TableauDeBordProducteur() {
               {calculs.soins.length === 0 ? (
                 <div className="vide"><p>Aucun soin planifié.</p></div>
               ) : (
-                <ul className="liste-simple">
+                <ul className="liste-simple liste-transactions">
                   {calculs.soins.slice(0, 4).map((s) => (
                     <li key={s.id}>
-                      <strong>{cap(s.type)}</strong>
-                      <span className="discret">
-                        {dateLongue(s.prochaine_echeance)} · {joursAvant(s.prochaine_echeance)}
+                      <span className="transaction-icone" aria-hidden="true"><Icone nom="elevage" taille={16} /></span>
+                      <span className="transaction-texte">
+                        <strong>{cap(s.type)}</strong>
+                        <span className="discret">{dateLongue(s.prochaine_echeance)}</span>
                       </span>
+                      <span className="pastille pastille-info">{joursAvant(s.prochaine_echeance)}</span>
                     </li>
                   ))}
                 </ul>
               )}
+            </section>
+          )}
+
+          {!estAcheteur && (
+            <section className="carte-app carte-promo">
+              <h3>Ajoutez une annonce</h3>
+              <p>Vos récoltes récentes peuvent déjà intéresser des acheteurs sur le marché.</p>
+              <Link to="/marche" className="btn btn-primaire btn-petit">Publier une annonce</Link>
             </section>
           )}
         </div>

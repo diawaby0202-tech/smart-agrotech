@@ -9,6 +9,13 @@ const ICONES = {
   admin: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
   profil: 'M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
   sortie: 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9',
+  fleche: 'M5 12h14M13 5l7 7-7 7',
+  email: 'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 6l8 6 8-6',
+  cadenas: 'M6 11V8a6 6 0 0 1 12 0v3M5 11h14v9H5zM12 15v2',
+  oeil: 'M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  oeilBarre: 'M3 3l18 18M10.6 10.6a3 3 0 0 0 4.24 4.24M9.88 5.09A10.94 10.94 0 0 1 12 5c7 0 11 7 11 7a13.2 13.2 0 0 1-3.17 3.88M6.1 6.1C3.73 7.73 2 10 1 12c0 0 1.64 2.88 4.6 4.7',
+  coche: 'M5 13l4 4L19 7',
+  telephone: 'M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1.1-.2c1.2.5 2.5.8 3.9.8a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.4.3 2.7.8 3.9a1 1 0 0 1-.2 1.1z',
 }
 
 export function Icone({ nom, taille = 18 }) {
@@ -29,7 +36,14 @@ export function Icone({ nom, taille = 18 }) {
   )
 }
 
-export default function Sidebar({ role, alertesNonLues = 0, onNavigate, onDeconnexion, ouverte }) {
+function initiales(utilisateur) {
+  if (!utilisateur) return '?'
+  const p = utilisateur.prenom?.charAt(0) || ''
+  const n = utilisateur.nom?.charAt(0) || ''
+  return (p + n).toUpperCase() || '?'
+}
+
+export default function Sidebar({ role, utilisateur, alertesNonLues = 0, onNavigate, onDeconnexion, ouverte }) {
   const lien = ({ isActive }) => (isActive ? 'side-lien actif' : 'side-lien')
 
   const liens =
@@ -62,6 +76,7 @@ export default function Sidebar({ role, alertesNonLues = 0, onNavigate, onDeconn
       </NavLink>
 
       <nav className="side-nav">
+        <span className="side-groupe-label">Menu</span>
         {liens.map(([chemin, icone, texte]) => (
           <NavLink key={chemin} to={chemin} className={lien} onClick={onNavigate}>
             <Icone nom={icone} />
@@ -71,9 +86,8 @@ export default function Sidebar({ role, alertesNonLues = 0, onNavigate, onDeconn
             )}
           </NavLink>
         ))}
-      </nav>
 
-      <div className="side-bas">
+        <span className="side-groupe-label">Général</span>
         <NavLink to="/profil" className={lien} onClick={onNavigate}>
           <Icone nom="profil" />
           Mon profil
@@ -82,6 +96,18 @@ export default function Sidebar({ role, alertesNonLues = 0, onNavigate, onDeconn
           <Icone nom="sortie" />
           Déconnexion
         </button>
+      </nav>
+
+      <div className="side-bas">
+        <div className="side-user">
+          <span className="side-user-avatar" aria-hidden="true">{initiales(utilisateur)}</span>
+          <div className="side-user-info">
+            <span className="side-user-nom">
+              {utilisateur?.prenom ? `${utilisateur.prenom} ${utilisateur.nom || ''}`.trim() : 'Mon compte'}
+            </span>
+            <span className="side-user-role">{role || 'utilisateur'}</span>
+          </div>
+        </div>
       </div>
     </aside>
   )
